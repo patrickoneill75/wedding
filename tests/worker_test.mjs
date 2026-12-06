@@ -2002,7 +2002,7 @@ test("website: the coded pages remake the Zola site, from the content in the cod
   const home = await api("/_new/");
   assert.equal(home.status, 200);
   assert.ok(home.data.includes(`<h1 class="couple"><span class="who left"><span>${SITE.first[0]}</span><span>${SITE.first[1].replace("'", "&#39;")}</span></span><span class="and">and</span>`), "both names, big and side by side");
-  assert.ok(home.data.includes(`<p class="date">${SITE.date}</p><p class="place">${SITE.place}</p>`));
+  assert.ok(home.data.includes(`<p class="date">${SITE.date}</p><p class="venue">The Harrison Center</p>`));
   assert.match(home.data, /class="countdown" data-end="\d+"/);
   assert.ok(home.data.includes('<a href="/_new/" aria-current="page">Home</a><a href="/_new/photo">Gallery</a><a href="/_new/travel">Travel</a><a href="/_new/faq">FAQs</a><a class="rsvp" href="/rsvp/">RSVP</a>'), "the menu in Zola's order, then the RSVP pill");
   assert.ok(!home.data.includes("Things to Do</a>"), "Things to Do waits until it's published");
@@ -2012,11 +2012,34 @@ test("website: the coded pages remake the Zola site, from the content in the cod
   assert.ok(photos.includes('<img src="/_site/gallery/01.jpg"'), "the photos are ours, not Zola's");
   const travel = (await api("/_new/travel")).data;
   assert.equal((travel.match(/<li class="hotel">/g) || []).length, TRAVEL.hotels.length);
-  assert.ok(travel.includes("<h2>Stone Soup Inn</h2>") && travel.includes('href="https://www.stonesoupinn.com/rooms-overview" target="_blank"'));
+  assert.ok(travel.includes("<h3>Stone Soup Inn</h3>") && travel.includes('href="https://www.stonesoupinn.com/rooms-overview" target="_blank"'));
   const faq = (await api("/_new/faq")).data;
   for (const f of FAQS) assert.ok(faq.includes(f.q.replace("'", "&#39;")));
   assert.equal((await api("/_new/nope")).status, 404);
   for (const file of GALLERY.map((g) => g.src)) assert.ok(fs.existsSync(path.join(ROOT, "public", file)), `${file} is in public/`);
+});
+
+// Asked for: the venue and its address on the home page, at the top of Travel (set
+// apart so it doesn't look like a hotel), and as the first FAQ, each linking to the map.
+test("website: the venue on the home page, Travel and FAQs, from one place in the content", async () => {
+  const { api } = await codedSite();
+  const { VENUE } = await import("../src/website_content.js");
+  // Map links are always Google Maps (the couple asked for that).
+  assert.ok(VENUE.mapUrl.startsWith("https://www.google.com/maps/search/?api=1&query="), VENUE.mapUrl);
+  const map = VENUE.mapUrl.replace(/&/g, "&#38;");
+  const home = (await api("/_new/")).data;
+  assert.ok(home.includes('<p class="venue">The Harrison Center</p>'));
+  assert.ok(home.includes(`<a href="${map}" target="_blank" rel="noopener">`) && home.includes('<span class="addr-text"><span class="line">1505 N Delaware St</span><span class="comma">, </span><span class="line">Indianapolis, IN 46202</span></span>'), "the address links to the map");
+  const travel = (await api("/_new/travel")).data;
+  const panel = travel.indexOf('<section class="venue-panel"');
+  assert.ok(panel > travel.indexOf('<p class="intro">') && panel < travel.indexOf('<ul class="hotels">'), "after the intro, before the hotels");
+  assert.ok(travel.includes('<h2 id="venue-name">The Harrison Center</h2>') && travel.includes("<p class=\"when\">Saturday, May 15, 2027</p>"));
+  assert.ok(travel.includes(`<a class="directions" href="${map}"`));
+  assert.ok(!travel.slice(panel, travel.indexOf("</section>", panel)).includes('class="hotel"'), "not styled as a hotel");
+  assert.ok(travel.includes('<h2 class="stay">Where to stay</h2>'));
+  const faq = (await api("/_new/faq")).data;
+  assert.ok(faq.indexOf("Where is the wedding?") < faq.indexOf("Can I bring my kids?"), "the first question");
+  assert.ok(faq.includes("1505 N Delaware St, Indianapolis, IN 46202") && faq.includes(`<a href="${map}"`));
 });
 
 test("website: a preview at /_new/ for the Website page only, then live for guests in place of the Zola copy", async () => {

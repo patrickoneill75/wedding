@@ -21,7 +21,7 @@ import { setSetting } from "./db.js";
 import { loadSettings } from "./store.js";
 import { countdownEnd, RESERVED, RSVP_COLOR } from "./site.js";
 import { GUIDE_CSS, guideBody } from "./guide.js";
-import { FAQS, GALLERY, MENU, SITE, TRAVEL } from "./website_content.js";
+import { FAQS, GALLERY, MENU, SITE, TRAVEL, VENUE } from "./website_content.js";
 
 const escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -91,6 +91,24 @@ body.web{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--
 .couple .and{font:400 16px/1.6 var(--serif)}
 .date{margin:160px 0 0;font:400 25px/1.6 var(--display);letter-spacing:4px}
 .place{margin:24px 0 0}
+.venue{margin:22px 0 0;font:400 19px/1.5 var(--display);letter-spacing:3px;text-transform:uppercase}
+.venue-address{margin:6px 0 0}
+.venue-address a,.directions-link a{display:inline-flex;align-items:center;gap:8px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.venue-address .line{white-space:nowrap}
+.pin{flex:none}
+.venue-panel{max-width:760px;margin:72px auto 0;padding:12px;background:#7A5850;color:var(--bg);border-radius:6px}
+.venue-panel .frame-in{border:1px solid rgba(245,239,232,.45);border-radius:3px;padding:44px 32px 48px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.venue-panel svg{display:block}
+.venue-panel .eyebrow{margin:18px 0 0;font-style:italic;font-size:15px}
+.venue-panel h2{margin:10px 0 0;font:400 34px/1.3 var(--display);letter-spacing:4px;text-transform:uppercase}
+.venue-panel .when{margin:14px 0 0;font:400 17px/1.5 var(--display);letter-spacing:3px;text-transform:uppercase}
+.venue-panel .bar{display:block;width:56px;height:1px;margin:22px 0 0;background:rgba(245,239,232,.6)}
+.venue-panel address{margin:22px 0 0;font-style:italic}
+.directions{display:inline-flex;align-items:center;justify-content:center;width:200px;height:48px;margin:26px 0 0;border-radius:4px;background:var(--bg);color:#5E423C !important;text-decoration:none;font:600 16px/1 var(--serif)}
+.directions:hover{filter:brightness(.96)}
+.stay{margin:96px 0 0;text-align:center;font:400 22px/1.6 var(--display);letter-spacing:4px;text-transform:uppercase}
+.faq .addr{font-style:italic}
+.directions-link{margin:10px 0 0 !important}
 .countdown{margin:38px 0 0;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px}
 .countdown .short{display:none}
 .gallery{list-style:none;margin:0;padding:145px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:27px 20px}
@@ -112,13 +130,13 @@ body.web{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--
 .lightbox button.close{position:fixed;top:max(16px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));width:48px;height:48px;padding:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .lightbox button.close:hover{background:rgba(245,239,232,.14)}
 .intro{width:min(699px,100%);margin:0 auto;padding:67px 0 0;text-align:center}
-.hotels{list-style:none;margin:83px 0 0;padding:0}
+.hotels{list-style:none;margin:64px 0 0;padding:0}
 .hotel{display:grid;grid-template-columns:minmax(0,430px) 1px minmax(0,430px);justify-content:center;align-items:center;column-gap:24px;margin:0 0 104px}
 .hotel .rule{align-self:stretch;background:var(--ink)}
 .hotel .what,.hotel .where{text-align:center;display:flex;flex-direction:column;align-items:center}
 .hotel svg{display:block;width:64px;height:64px}
 .hotel .kind{margin:55px 0 0}
-.hotel h2{margin:11px 0 0;font:400 20px/1.6 var(--display);letter-spacing:4px;text-transform:uppercase}
+.hotel h3{margin:11px 0 0;font:400 20px/1.6 var(--display);letter-spacing:4px;text-transform:uppercase}
 .hotel address{font-style:italic}
 .hotel .note{margin:27px 0 0}
 .view{display:inline-flex;align-items:center;justify-content:center;width:200px;height:48px;margin:23px 0 0;border-radius:4px;background:var(--button);color:#fff !important;text-decoration:none;font:600 16px/1 var(--serif)}
@@ -167,9 +185,19 @@ body.web{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--
   .gallery li{grid-column:auto !important;grid-row:auto !important}
   .intro{padding:13px 0 0}
   .hotels{margin:32px 0 0}
+  .venue{margin:14px 0 0;font-size:17px;letter-spacing:2.5px}
+  .venue-address{margin:4px 0 0}
+  .venue-address a{display:inline-block;padding:6px 0}
+  .venue-address .pin,.venue-address .comma{display:none}
+  .venue-address .line{display:block}
+  .venue-panel{margin:40px 0 0}
+  .venue-panel .frame-in{padding:32px 16px 36px}
+  .venue-panel h2{font-size:26px;letter-spacing:3px}
+  .venue-panel .when{font-size:15px;letter-spacing:2px}
+  .stay{margin:64px 0 0;font-size:18px}
   .hotel{grid-template-columns:minmax(0,1fr);margin:0 0 57px}
   .hotel .rule{display:none}
-  .hotel h2{font-size:16px}
+  .hotel h3{font-size:16px}
   .hotel .where address{margin:26px 0 0}
   .faqs{padding:61px 0 0}
   .faq{margin:0 0 60px}
@@ -208,11 +236,19 @@ const HOTEL_ICON = `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" s
 
 const nameLines = (parts) => parts.map((p) => `<span>${escapeHtml(p)}</span>`).join("");
 
+// A map pin beside the venue's address (home page and FAQ).
+const PIN_ICON = `<svg class="pin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
+// Two wedding rings, for the venue panel on Travel.
+const RINGS_ICON = `<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="14.5" r="5.5"/><circle cx="15" cy="14.5" r="5.5"/><path d="M9 3.4l1.7 2.2L9 7.8 7.3 5.6z"/></svg>`;
+// "1505 N Delaware St, Indianapolis, IN 46202" on one line; two lines on a phone.
+const venueAddress = () => `<span class="addr-text">${VENUE.address.map((line) => `<span class="line">${escapeHtml(line)}</span>`).join(`<span class="comma">, </span>`)}</span>`;
+
 function home(s) {
   const end = countdownEnd(s);
   const units = ["day", "hour", "minute", "second"];
   return `<section class="hero"><h1 class="couple"><span class="who left">${nameLines(SITE.first)}</span><span class="and">and</span><span class="who right">${nameLines(SITE.second)}</span></h1>`
-    + `<p class="date">${escapeHtml(SITE.date)}</p><p class="place">${escapeHtml(SITE.place)}</p>`
+    + `<p class="date">${escapeHtml(SITE.date)}</p><p class="venue">${escapeHtml(VENUE.name)}</p>`
+    + `<p class="venue-address"><a href="${escapeHtml(VENUE.mapUrl)}" target="_blank" rel="noopener">${PIN_ICON}${venueAddress()}<span class="sr"> (map, opens in a new tab)</span></a></p>`
     + (end && end > Date.now()
       ? `<p class="countdown" data-end="${end}" role="timer" aria-label="Time until the wedding">${units.map((u) => `<span><span class="long">0 ${u}s</span><span class="short">0</span></span>`).join("")}</p>`
       : "")
@@ -228,8 +264,14 @@ function gallery() {
 }
 
 function travel() {
-  return `<h1 class="page-title">Travel</h1><p class="intro">${escapeHtml(TRAVEL.intro)}</p><ul class="hotels">`
-    + TRAVEL.hotels.map((h) => `<li class="hotel"><div class="what">${HOTEL_ICON}<p class="kind">Hotel</p><h2>${escapeHtml(h.name)}</h2></div>`
+  // The venue gets its own dark panel, so it never reads as one of the hotels.
+  const venue = `<section class="venue-panel" aria-labelledby="venue-name"><div class="frame-in">${RINGS_ICON}`
+    + `<p class="eyebrow">Where we're getting married</p><h2 id="venue-name">${escapeHtml(VENUE.name)}</h2>`
+    + `<p class="when">${escapeHtml(SITE.dateLong)}</p><span class="bar" aria-hidden="true"></span>`
+    + `<address>${escapeHtml(VENUE.address.join(", "))}</address>`
+    + `<a class="directions" href="${escapeHtml(VENUE.mapUrl)}" target="_blank" rel="noopener">Directions<span class="sr"> to ${escapeHtml(VENUE.name)}</span></a></div></section>`;
+  return `<h1 class="page-title">Travel</h1><p class="intro">${escapeHtml(TRAVEL.intro)}</p>${venue}<h2 class="stay">Where to stay</h2><ul class="hotels">`
+    + TRAVEL.hotels.map((h) => `<li class="hotel"><div class="what">${HOTEL_ICON}<p class="kind">Hotel</p><h3>${escapeHtml(h.name)}</h3></div>`
       + `<span class="rule" aria-hidden="true"></span>`
       + `<div class="where"><address>${[...h.address, ...(h.phone ? [h.phone] : [])].map(escapeHtml).join("<br>")}</address>`
       + (h.note ? `<p class="note">${escapeHtml(h.note)}</p>` : "")
@@ -238,7 +280,10 @@ function travel() {
 }
 
 function faq() {
-  return `<h1 class="page-title">FAQs</h1><div class="faqs">${FAQS.map((f) => `<div class="faq"><h2>${escapeHtml(f.q)}</h2><p>${escapeHtml(f.a)}</p></div>`).join("")}</div>`;
+  // Where the wedding is comes first, built from VENUE so the address lives in one place.
+  const where = `<div class="faq"><h2>Where is the wedding?</h2><p>${escapeHtml(VENUE.name)}<br><span class="addr">${escapeHtml(VENUE.address.join(", "))}</span></p>`
+    + `<p class="directions-link"><a href="${escapeHtml(VENUE.mapUrl)}" target="_blank" rel="noopener">${PIN_ICON}Get directions<span class="sr"> (opens in a new tab)</span></a></p></div>`;
+  return `<h1 class="page-title">FAQs</h1><div class="faqs">${where}${FAQS.map((f) => `<div class="faq"><h2>${escapeHtml(f.q)}</h2><p>${escapeHtml(f.a)}</p></div>`).join("")}</div>`;
 }
 
 function guide(s) {

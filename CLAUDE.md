@@ -86,6 +86,10 @@
     `tests/finance_test.mjs` (hand-checked numbers). Default amounts there are
     placeholders, never real figures.
 
+14. **Map links are Google Maps**, always: `https://www.google.com/maps/search/?api=1&query=…`
+    (with `&query_place_id=` when the place id is known), never Bing or Apple, even when
+    a request pastes another kind of map link. The couple asked for this.
+
 ## Workflow
 
 When a piece of work is finished (tests green, pushed), open a pull request for it

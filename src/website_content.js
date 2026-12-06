@@ -10,7 +10,16 @@ export const SITE = {
   first: ["Patrick", "O'Neill"],
   second: ["Kaitlyn", "Wright"],
   date: "May 15, 2027",
+  dateLong: "Saturday, May 15, 2027",
   place: "Indianapolis, IN",
+};
+
+// Where the wedding is: shown on the home page, at the top of Travel and as the first FAQ.
+export const VENUE = {
+  name: "The Harrison Center",
+  address: ["1505 N Delaware St", "Indianapolis, IN 46202"],
+  // Google Maps, always (a search by name and address opens the Maps app on phones).
+  mapUrl: "https://www.google.com/maps/search/?api=1&query=The+Harrison+Center%2C+1505+N+Delaware+St%2C+Indianapolis%2C+IN+46202",
 };
 
 // The menu, in order. `guide` shows only while Settings publishes Things to Do.
