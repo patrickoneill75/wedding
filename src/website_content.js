@@ -18,7 +18,8 @@ export const SITE = {
 export const VENUE = {
   name: "The Harrison Center",
   address: ["1505 N Delaware St", "Indianapolis, IN 46202"],
-  mapUrl: "https://www.bing.com/maps?&mepi=0~~Embedded~Address_Link&ty=18&q=Harrison%20Center&ss=ypid.YN209D69FA8E856610&ppois=39.78768539428711_-86.15369415283203_Harrison%20Center_YN209D69FA8E856610~&cp=39.787685~-86.153694&v=2&sV=1&FORM=MPSRPL",
+  // Google Maps, always (a search by name and address opens the Maps app on phones).
+  mapUrl: "https://www.google.com/maps/search/?api=1&query=The+Harrison+Center%2C+1505+N+Delaware+St%2C+Indianapolis%2C+IN+46202",
 };
 
 // The menu, in order. `guide` shows only while Settings publishes Things to Do.

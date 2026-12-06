@@ -2024,6 +2024,8 @@ test("website: the coded pages remake the Zola site, from the content in the cod
 test("website: the venue on the home page, Travel and FAQs, from one place in the content", async () => {
   const { api } = await codedSite();
   const { VENUE } = await import("../src/website_content.js");
+  // Map links are always Google Maps (the couple asked for that).
+  assert.ok(VENUE.mapUrl.startsWith("https://www.google.com/maps/search/?api=1&query="), VENUE.mapUrl);
   const map = VENUE.mapUrl.replace(/&/g, "&#38;");
   const home = (await api("/_new/")).data;
   assert.ok(home.includes('<p class="venue">The Harrison Center</p>'));
