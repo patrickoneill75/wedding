@@ -41,7 +41,7 @@
 
   <form class="card" id="weddingForm">
     <h2>Wedding details</h2>
-    <p class="desc">Shown on the public RSVP page.</p>
+    <p class="desc">Shown on the website, the RSVP page and guest emails. Blank date, venue or address uses the one shown in grey, or May 15, 2027.</p>
     <div class="fields" id="weddingFields"></div>
     <div class="row"><button type="submit" class="primary">Save</button></div>
     <p class="msg"></p>
@@ -81,8 +81,8 @@
     <h2>Website color</h2>
     <p class="desc">The RSVP button on the website, and the links and buttons in the wedding email design.</p>
     <div class="fields">
-      <label class="field">RSVP button color (blank for the default, #A4727E)
-        <div class="row" style="flex-wrap:nowrap"><input name="rsvp_button_color" placeholder="#A4727E" style="flex:1">
+      <label class="field">RSVP button color (blank for the default, #8F5E6B)
+        <div class="row" style="flex-wrap:nowrap"><input name="rsvp_button_color" placeholder="#8F5E6B" style="flex:1">
           <input type="color" id="rsvpColorPick" style="width:44px;padding:2px;height:36px"></div></label>
     </div>
     <div class="row">
@@ -101,6 +101,15 @@
       <button type="button" id="guideToggle"></button>
     </div>
     <p class="msg" id="guideMsg"></p>
+  </div>
+
+  <div class="card" id="placesCard">
+    <div class="row"><h2 style="margin:0">Places on it</h2><span class="spacer"></span><span class="muted" id="placesCount"></span></div>
+    <p class="desc">Hide a place when it closes, and it leaves both the list and the map. The pins come from OpenStreetMap, not
+      Google, so compare the two links if one looks off. To move a pin or change the words, ask Claude.</p>
+    <label class="field" style="max-width:320px">Find a place <input type="search" id="placesFind" placeholder="Love Handle"></label>
+    <div class="table-wrap"><table id="placesTable"></table></div>
+    <p class="msg" id="placesMsg"></p>
   </div>
 
   <div class="card" id="gmail">
@@ -161,7 +170,7 @@ import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog
 const PARTS = {
   setup: { title: "Settings", sub: "Things you set once. Expenses, guests, the registry and the website have their own areas.", cards: ["weddingForm", "siteForm", "gmail", "drive", "importForm", "users", "appearance"] },
   budget: { title: "Budget settings", sub: "Changes here re-price every expense that depends on them.", cards: ["budgetForm", "guest-count", "calcForm"] },
-  guide: { title: "Things to Do", sub: "Your guide to the city, on the website.", cards: ["guideCard"] },
+  guide: { title: "Things to Do", sub: "Your guide to the city, on the website.", cards: ["guideCard", "placesCard"] },
 };
 const hashPart = Object.keys(PARTS).find((k) => PARTS[k].cards.includes(location.hash.slice(1)));
 const askedPart = new URLSearchParams(location.search).get("part");
@@ -207,7 +216,8 @@ function fill(only = null) {
   if (draw("weddingForm")) document.getElementById("weddingFields").replaceChildren(
     field("Couple's names", "couple_names", { value: s.couple_names, placeholder: "Patrick & Kaitlyn" }),
     field("Wedding date", "wedding_date", { type: "date", value: s.wedding_date }),
-    field("Venue", "venue", { value: s.venue }),
+    field("Venue", "venue", { value: s.venue, placeholder: "The Harrison Center" }),
+    field("Venue address (on the website, with a map link)", "venue_address", { value: s.venue_address, placeholder: "1505 N Delaware St, Indianapolis, IN 46202" }),
     field("Contact email (the Contact us link at the bottom of the website and RSVP page)", "contact_email", { type: "email", value: s.contact_email, placeholder: "Leave blank for no link" }),
     field("Registry link (the See our registry button after a guest asks for a post-wedding call)", "registry_url", { type: "url", value: s.registry_url, placeholder: "Blank uses your registry page once it's shown" }),
   );
@@ -421,7 +431,7 @@ const siteForm = document.getElementById("siteForm");
 const siteMsg = document.getElementById("siteMsg");
 function renderSite() {
   siteForm.elements.rsvp_button_color.value = state.settings.rsvp_button_color || "";
-  document.getElementById("rsvpColorPick").value = state.settings.rsvp_button_color || "#a4727e";
+  document.getElementById("rsvpColorPick").value = state.settings.rsvp_button_color || "#8f5e6b";
 }
 document.getElementById("rsvpColorPick").addEventListener("input", (ev) => { siteForm.elements.rsvp_button_color.value = ev.target.value; });
 siteForm.addEventListener("submit", async (ev) => {
@@ -490,6 +500,39 @@ document.getElementById("guideToggle").addEventListener("click", async () => {
   }
 });
 renderGuide();
+
+/* The places in the guide: hide one that closed, and check where its pin sits. */
+let places = [];
+async function hidePlace(place) {
+  const msg = document.getElementById("placesMsg");
+  const hidden = places.filter((p) => (p === place ? !p.hidden : p.hidden)).map((p) => p.key);
+  try {
+    state = { ...state, ...(await api("/api/admin/settings", { method: "PUT", body: { guide_hidden: hidden } })) };
+    place.hidden = !place.hidden;
+    renderPlaces();
+    setMsg(msg, `${place.name} is ${place.hidden ? "off" : "back on"} the page. Guests see it within a minute.`, "ok");
+  } catch (error) {
+    setMsg(msg, error.message, "err");
+  }
+}
+function renderPlaces() {
+  const find = document.getElementById("placesFind").value.trim().toLowerCase();
+  const off = places.filter((p) => p.hidden).length;
+  const bare = places.filter((p) => !p.pins.length).length;
+  document.getElementById("placesCount").textContent = `${places.length} places${off ? `, ${off} hidden` : ""}${bare ? `, ${bare} without a pin` : ", all with a pin"}`;
+  const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener", style: "margin-right:12px;white-space:nowrap" }, text);
+  document.getElementById("placesTable").replaceChildren(
+    h("thead", {}, h("tr", {}, h("th", {}, "Place"), h("th", {}, "Pin"), h("th", {}, ""))),
+    h("tbody", {}, places.filter((p) => !find || p.name.toLowerCase().includes(find)).map((p) => h("tr", {},
+      h("td", {}, h("b", {}, p.name), h("div", { class: "muted", style: "font-size:12.5px" }, p.sections.join(", ")), p.hidden ? h("span", { class: "pill" }, "Hidden") : null),
+      h("td", {}, p.pins.length ? p.pins.map((href, i) => link(href, p.pins.length > 1 ? `Our pin ${i + 1} ↗` : "Our pin ↗")) : h("span", { class: "pill" }, "No pin"),
+        link(p.url, "Google's ↗"), p.check ? h("div", { class: "muted", style: "font-size:12.5px" }, `Worth a check: ${p.check}`) : null),
+      h("td", { style: "text-align:right" }, h("button", { type: "button", "aria-label": `${p.hidden ? "Show" : "Hide"} ${p.name}`, onclick: () => hidePlace(p) }, p.hidden ? "Show" : "Hide"))))));
+}
+document.getElementById("placesFind").addEventListener("input", renderPlaces);
+if (!document.getElementById("placesCard").hidden) {
+  api("/api/admin/website/places").then((r) => { places = r.places; renderPlaces(); }).catch((error) => setMsg(document.getElementById("placesMsg"), error.message, "err"));
+}
 const params = new URLSearchParams(location.search);
 // A failed Google connection comes back with ?error= and the card's hash (#drive or #gmail).
 if (params.get("error") && location.hash !== "#gmail") setMsg(driveMsg, params.get("error"), "err");

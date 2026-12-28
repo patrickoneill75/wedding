@@ -91,10 +91,14 @@ export const DEFAULT_SETTINGS = {
   couple_names: "",
   wedding_date: "",
   venue: "",
+  // The venue's street address, on one line. Blank uses the one in src/website_content.js.
+  venue_address: "",
   rsvp_deadline: "",
   rsvp_open: true,
   // The Things to Do page (src/guide.js) stays hidden until this is on.
   things_to_do_published: false,
+  // Places left off it, by their key in the guide's PLACES.
+  guide_hidden: [],
   rsvp_intro: "",
   tax_rate: 0.07,
   guest_basis: "weighted",

@@ -1695,7 +1695,7 @@ import { RESERVED } from "../src/site_common.js";
 async function codedSite() {
   const env = makeEnv();
   const api = await adminClient(env);
-  await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "2099-06-12", rsvp_open: true } });
+  await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "2027-05-15", rsvp_open: true } });
   return { env, api };
 }
 
@@ -1731,70 +1731,122 @@ test("website: every page is served from the code, with nothing fetched and no t
 
 test("website: the pages, from the content in the code", async () => {
   const { api } = await codedSite();
-  const { FAQS, GALLERY, SITE, TRAVEL } = await import("../src/website_content.js");
+  const { FAQS, GALLERY, TRAVEL } = await import("../src/website_content.js");
   const home = await api("/");
   assert.equal(home.status, 200);
-  assert.ok(home.data.includes(`<h1 class="couple"><span class="who left"><span>${SITE.first[0]}</span><span>${SITE.first[1].replace("'", "&#39;")}</span></span><span class="and">and</span>`), "both names, big and side by side");
-  assert.ok(home.data.includes(`<p class="date">${SITE.date}</p><p class="venue">The Harrison Center</p>`));
-  assert.match(home.data, /class="countdown" data-end="\d+"/);
-  assert.ok(home.data.includes('<a href="/" aria-current="page">Home</a><a href="/photo">Gallery</a><a href="/travel">Travel</a><a href="/faq">FAQs</a><a class="rsvp" href="/rsvp/">RSVP</a>'), "the menu, then the RSVP pill");
+  assert.ok(home.data.includes("<h1>Kaitlyn<br>&#38; Patrick</h1>"), "both names, big");
+  assert.ok(home.data.includes('<div class="hero"><img src="/_site/gallery/03.jpg"'), "the photo they picked");
+  assert.ok(home.data.includes("<p>Saturday, May 15, 2027</p>"));
+  for (const [href, label, now] of [["/", "Home", ' aria-current="page"'], ["/photo", "Gallery", ""], ["/travel", "Travel", ""], ["/faq", "FAQs", ""]]) {
+    assert.ok(home.data.includes(`<a class="al" href="${href}"${now}>${label}</a>`), `${label} in the bar`);
+    assert.ok(home.data.includes(`<a href="${href}"${now}>${label}</a>`), `${label} in the phone menu`);
+  }
   assert.ok(!home.data.includes("Things to Do</a>"), "Things to Do waits until it's published");
-  assert.ok(home.data.includes("Cormorant Garamond") && home.data.includes(".frame::before"), "the display face and the side lines");
+  assert.ok(home.data.includes("family=Newsreader") && !home.data.includes("Cormorant"), "the display face");
   const photos = (await api("/photo")).data;
-  assert.equal((photos.match(/<li class="g\d+"><button/g) || []).length, GALLERY.length);
+  assert.equal((photos.match(/aria-label="Open photo \d+"/g) || []).length, GALLERY.length);
   assert.ok(photos.includes('<img src="/_site/gallery/01.jpg"'), "the photos are ours");
   const travel = (await api("/travel")).data;
-  assert.equal((travel.match(/<li class="hotel">/g) || []).length, TRAVEL.hotels.length);
+  assert.equal((travel.match(/<li class="hotel"/g) || []).length, TRAVEL.hotels.length);
   assert.ok(travel.includes("<h3>Stone Soup Inn</h3>") && travel.includes('href="https://www.stonesoupinn.com/rooms-overview" target="_blank"'));
+  // Every link inside the drop-downs lands on something that's on the Travel page.
+  for (const [, id] of travel.matchAll(/href="\/travel#([^"]+)"/g)) assert.ok(travel.includes(`id="${id}"`), `no #${id} on Travel`);
   const faq = (await api("/faq")).data;
   for (const f of FAQS) assert.ok(faq.includes(f.q.replace("'", "&#39;")));
   assert.equal((await api("/nope")).status, 404);
   for (const file of GALLERY.map((g) => g.src)) assert.ok(fs.existsSync(path.join(ROOT, "public", file)), `${file} is in public/`);
 });
 
+// Asked for: one light look, whatever the device is set to.
+test("website: no dark mode on any guest page", async () => {
+  const { api } = await codedSite();
+  assert.ok((await api("/")).data.includes('<meta name="color-scheme" content="only light">'));
+  for (const file of ["_site/site.css", "_site/guide.css", "rsvp/index.html", "call/index.html"]) {
+    assert.ok(!/prefers-color-scheme/.test(fs.readFileSync(path.join(ROOT, "public", file), "utf8")), file);
+  }
+  assert.match(fs.readFileSync(path.join(ROOT, "public/_site/site.css"), "utf8"), /color-scheme:only light/);
+});
+
+// Bug: the website's date and venue were typed into the code, so changing them in Settings
+// moved the RSVP page and the emails but left the website showing the old ones.
+test("website: the date, venue and address follow Settings, and fall back to the code when blank", async () => {
+  const { env, api } = await codedSite();
+  await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "", venue: "", venue_address: "" } });
+  const plain = (await call(env, "/")).data;
+  assert.ok(plain.includes("Saturday, May 15, 2027") && plain.includes("The Harrison Center") && plain.includes("1505 N Delaware St, Indianapolis, <span class=\"nw\">IN 46202</span>"));
+  await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "2027-06-12", venue: "The <Barn>", venue_address: "1 Example Rd, Carmel, IN", things_to_do_published: true } });
+  const map = "https://www.google.com/maps/search/?api=1&#38;query=The+%3CBarn%3E%2C+1+Example+Rd%2C+Carmel%2C+IN";
+  for (const p of ["/", "/travel", "/faq"]) {
+    const page = (await call(env, p)).data;
+    assert.ok(page.includes("The &#60;Barn&#62;") && page.includes("1 Example Rd, Carmel, IN") && page.includes(map), p);
+    assert.ok(page.includes("Saturday, June 12, 2027") && !page.includes("May 15, 2027") && !page.includes("Harrison"), p);
+  }
+  const data = JSON.parse((await call(env, "/things-to-do")).data.match(/id="guide-data">(.*?)<\/script>/)[1]);
+  assert.equal(data.venue, null, "the map drops the wedding's pin rather than leave it at the old place");
+});
+
+test("website: the days to go are counted in Indianapolis, and end with the day", async () => {
+  const { daysToGo } = await import("../src/site_common.js");
+  const s = { wedding_date: "2027-05-15" };
+  assert.equal(daysToGo(s, new Date("2027-05-06T03:30:00Z")), "10 days to go", "still the 5th in Indianapolis");
+  assert.equal(daysToGo(s, new Date("2027-05-14T16:00:00Z")), "Tomorrow!");
+  assert.equal(daysToGo(s, new Date("2027-05-16T02:00:00Z")), "Today!", "until midnight there");
+  assert.equal(daysToGo(s, new Date("2027-05-16T12:00:00Z")), "");
+});
+
+// Bug: the control panel's list of pages never said the registry was hidden.
+test("website: the list of pages says what guests can see", async () => {
+  const { api } = await codedSite();
+  const { MENU } = await import("../src/website_content.js");
+  const shown = async () => { const r = (await api("/api/admin/website")).data; return [Object.fromEntries(r.pages.map((p) => [p.path, p.shown])), r.rsvp_open]; };
+  const [pages, open] = await shown();
+  assert.equal(Object.keys(pages).length, MENU.length);
+  assert.deepEqual([pages["/"], pages["/things-to-do"], pages["/registry"], open], [true, false, false, true]);
+  await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true, rsvp_open: false } });
+  const [after, closed] = await shown();
+  assert.deepEqual([after["/things-to-do"], closed], [true, false]);
+});
+
 // Asked for: the venue and its address on the home page, at the top of Travel (set
 // apart so it doesn't look like a hotel), and as the first FAQ, each linking to the map.
-test("website: the venue on the home page, Travel and FAQs, from one place in the content", async () => {
+test("website: the venue on the home page, Travel and FAQs, each with a map link", async () => {
   const { api } = await codedSite();
-  const { VENUE } = await import("../src/website_content.js");
   // Map links are always Google Maps (the couple asked for that).
-  assert.ok(VENUE.mapUrl.startsWith("https://www.google.com/maps/search/?api=1&query="), VENUE.mapUrl);
-  const map = VENUE.mapUrl.replace(/&/g, "&#38;");
+  const map = "https://www.google.com/maps/search/?api=1&#38;query=The+Harrison+Center%2C+1505+N+Delaware+St%2C+Indianapolis%2C+IN+46202";
   const home = (await api("/")).data;
-  assert.ok(home.includes('<p class="venue">The Harrison Center</p>'));
-  assert.ok(home.includes(`<a href="${map}" target="_blank" rel="noopener">`) && home.includes('<span class="addr-text"><span class="line">1505 N Delaware St</span><span class="comma">, </span><span class="line">Indianapolis, IN 46202</span></span>'), "the address links to the map");
+  assert.ok(home.includes(`href="${map}" target="_blank" rel="noopener">The Harrison Center</a><br>1505 N Delaware St, Indianapolis, <span class="nw">IN 46202</span>`), "the venue links to the map");
   const travel = (await api("/travel")).data;
   const panel = travel.indexOf('<section class="venue-panel"');
-  assert.ok(panel > travel.indexOf('<p class="intro">') && panel < travel.indexOf('<ul class="hotels">'), "after the intro, before the hotels");
-  assert.ok(travel.includes('<h2 id="venue-name">The Harrison Center</h2>') && travel.includes("<p class=\"when\">Saturday, May 15, 2027</p>"));
-  assert.ok(travel.includes(`<a class="directions" href="${map}"`));
-  assert.ok(!travel.slice(panel, travel.indexOf("</section>", panel)).includes('class="hotel"'), "not styled as a hotel");
-  assert.ok(travel.includes('<h2 class="stay">Where to stay</h2>'));
+  assert.ok(panel > travel.indexOf('<p class="lead">') && panel < travel.indexOf('hotels">'), "after the intro, before the hotels");
+  const venue = travel.slice(panel, travel.indexOf("</section>", panel));
+  assert.ok(venue.includes("<h2>The Harrison Center</h2>") && venue.includes("Saturday, May 15, 2027") && venue.includes(`href="${map}"`));
+  assert.ok(!venue.includes('class="hotel"'), "not styled as a hotel");
+  assert.ok(travel.includes('id="near">Near the venue</h2>') && travel.includes('id="downtown">Downtown</h2>'));
   const faq = (await api("/faq")).data;
   assert.ok(faq.indexOf("Where is the wedding?") < faq.indexOf("Can I bring my kids?"), "the first question");
-  assert.ok(faq.includes("1505 N Delaware St, Indianapolis, IN 46202") && faq.includes(`<a href="${map}"`));
+  assert.ok(faq.includes("1505 N Delaware St, Indianapolis, <span class=\"nw\">IN 46202</span>") && faq.includes(`href="${map}"`));
 });
 
 test("website: guests get it at the site's address; our own pages still work; Things to Do waits until published", async () => {
   const { env, api } = await codedSite();
   const home = await call(env, "/");
-  assert.ok(home.data.includes('<h1 class="couple">') && !home.data.includes("Preview"));
+  assert.ok(home.data.includes('<h1>Kaitlyn<br>') && !home.data.includes("Preview"));
   assert.equal(home.headers.get("cache-control"), "public, max-age=60");
-  assert.ok((await call(env, "/index.html")).data.includes('<h1 class="couple">'));
-  assert.ok((await call(env, "/travel")).data.includes('<li class="hotel">'));
+  assert.ok((await call(env, "/index.html")).data.includes('<h1>Kaitlyn<br>'));
+  assert.ok((await call(env, "/travel")).data.includes('<li class="hotel"'));
   assert.equal((await call(env, "/nope")).status, 404);
   assert.equal((await call(env, "/rsvp/")).data, "asset", "our own pages still work");
   assert.equal((await call(env, "/things-to-do")).status, 404, "Things to Do stays hidden from guests");
   const preview = await api("/things-to-do");
-  assert.ok(preview.status === 200 && preview.data.includes("Commissary</a>") && preview.data.includes("hidden from guests"), "an admin previews it");
+  assert.ok(preview.status === 200 && preview.data.includes("<strong>Commissary</strong>") && preview.data.includes("hidden from guests"), "an admin previews it");
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } });
   const todo = (await call(env, "/things-to-do")).data;
-  assert.ok(todo.includes('aria-current="page">Things to Do</a>') && todo.includes("Commissary</a>"), "the guide inside the site");
-  assert.ok((await call(env, "/")).data.includes('<a href="/things-to-do">Things to Do</a>'), "and in its menu");
+  assert.ok(todo.includes('aria-current="page">Things to Do</a>') && todo.includes("<strong>Commissary</strong>"), "the guide inside the site");
+  assert.ok((await call(env, "/")).data.includes('<a class="al" href="/things-to-do">Things to Do</a>'), "and in its menu");
   // The switch between the Zola copy and this site is gone with the copy.
   assert.equal((await api("/api/admin/website/settings", { method: "PUT", body: { live: false } })).status, 404);
-  assert.ok((await call(env, "/")).data.includes('<h1 class="couple">'));
+  assert.ok((await call(env, "/")).data.includes('<h1>Kaitlyn<br>'));
 });
 
 // Asked for: the gallery's close button as an × at the top right; no shadow on the RSVP
@@ -1802,16 +1854,11 @@ test("website: guests get it at the site's address; our own pages still work; Th
 test("website: lightbox closes from an × at the top right, the RSVP pill has no shadow, the RSVP page gets the site's menu", async () => {
   const { env, api } = await codedSite();
   const photos = (await api("/photo")).data;
-  assert.ok(photos.includes('<button type="button" class="close" aria-label="Close the photo"><svg'), "an × button with a name for screen readers");
+  const css = fs.readFileSync(path.join(ROOT, "public/_site/site.css"), "utf8");
+  assert.ok(photos.includes('<button type="button" class="ic close" aria-label="Close the photo"><svg'), "an × button with a name for screen readers");
   assert.ok(!photos.includes(">Close</button>"), "not a word in the row of buttons");
-  assert.match(photos, /\.lightbox button\.close\{position:fixed;top:[^}]*right:/);
-  assert.ok(!/\.rsvp\{[^}]*box-shadow/.test(photos), "the RSVP pill has no shadow");
-  // Asked for: on phones the menu button on the left, RSVP on the right, and neither the
-  // button nor the menu it opens in white.
-  assert.match(photos, /\.burger\{position:fixed;top:12px;left:[^}]*background:var\(--bg\)/);
-  assert.match(photos, /\.phone-rsvp\{position:fixed;top:15px;right:/);
-  assert.match(photos, /\.drawer\{[^}]*left:0;[^}]*background:var\(--bg\);color:var\(--ink\)/);
-  assert.ok(!/\.(burger|drawer)\{[^}]*#fff/.test(photos), "no white");
+  assert.match(css, /\.lightbox \.close\{position:fixed;top:[^}]*right:/);
+  assert.ok(!/\.go(?::\w+)?\{[^}]*box-shadow/.test(css), "the RSVP pill has no shadow");
   const info = (await call(env, "/api/public/info")).data;
   const { SITE } = await import("../src/website_content.js");
   assert.equal(info.site.header, SITE.header);
@@ -1844,16 +1891,16 @@ test("the website's footer has a Contact us link from Settings", async () => {
   assert.ok(!(await call(env, "/")).data.includes("mailto:"), "no address, no link");
 });
 
-test("the RSVP button is #A4727E unless Settings picks a color, and disappears while RSVPs are closed", async () => {
+test("the RSVP button is #8F5E6B unless Settings picks a color, and disappears while RSVPs are closed", async () => {
   const { env, api } = await codedSite();
-  assert.ok((await call(env, "/")).data.includes(":root{--accent:#A4727E}"));
+  assert.ok((await call(env, "/")).data.includes(":root{--accent:#8F5E6B}"));
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: "red" } })).status, 400);
   await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: "#2f5d62" } });
   assert.ok((await call(env, "/")).data.includes(":root{--accent:#2f5d62}"));
   await api("/api/admin/settings", { method: "PUT", body: { rsvp_open: false } });
   const page = (await call(env, "/")).data;
-  assert.ok(!page.includes('class="rsvp"'), "no button while RSVPs are closed");
-  assert.ok(page.includes('class="burger"'), "the phone menu stays");
+  assert.ok(!page.includes('href="/rsvp/"'), "no button while RSVPs are closed");
+  assert.ok(page.includes('class="ic burger"'), "the phone menu stays");
   // The Zola address is no longer a setting.
   const s = (await api("/api/admin/settings", { method: "PUT", body: { zola_url: "https://www.zola.com/wedding/x" } })).data.settings;
   assert.ok(!Object.hasOwn(s, "zola_url"));
@@ -2640,9 +2687,9 @@ test("email editor HTML keeps formatting and links but loses scripts, styles and
     "a list the editor nested in a paragraph comes out after it");
   assert.equal(htmlToText("<h2>Plans</h2><p>Hi {greeting},</p><ul><li>Ceremony</li><li>Dinner</li></ul><ol><li>Park</li><li>Walk in</li></ol><p><a href=\"https://x.com/r\" class=\"button\">RSVP</a> &amp; more</p>"),
     "Plans\n\nHi {greeting},\n\n• Ceremony\n• Dinner\n\n1. Park\n2. Walk in\n\nRSVP (https://x.com/r) & more");
-  const theme = themeFrom("<style>html,body{background:#faf6f0}:root{--wm-text:#3b4a3f;--wm-font:'Cormorant Garamond',Georgia,serif}</style>", "#A4727E");
-  assert.deepEqual(theme, { background: "#faf6f0", text: "#3b4a3f", accent: "#A4727E", font: "Cormorant Garamond" });
-  assert.equal(themeFrom("", "nope").accent, "#A4727E", "no site copy yet: the default look");
+  const theme = themeFrom("<style>html,body{background:#faf6f0}:root{--wm-text:#3b4a3f;--wm-font:'Cormorant Garamond',Georgia,serif}</style>", "#8F5E6B");
+  assert.deepEqual(theme, { background: "#faf6f0", text: "#3b4a3f", accent: "#8F5E6B", font: "Cormorant Garamond" });
+  assert.equal(themeFrom("", "nope").accent, "#8F5E6B", "no site copy yet: the default look");
 });
 
 test("emails: a rich-text email goes out in the wedding design with a plain-text twin, and fill-ins can't inject HTML", async () => {
@@ -2663,8 +2710,8 @@ test("emails: a rich-text email goes out in the wedding design with a plain-text
   assert.ok(html.includes("Hi Ann &amp; &lt;b&gt;Bo&lt;/b&gt;,"), "a fill-in is text, never HTML");
   assert.ok(!html.includes("<script"));
   assert.match(html, /<ul style="[^"]+">/);
-  assert.match(html, /<a href="https:\/\/www\.example-wedding\.com\/rsvp\/" class="button" style="[^"]*background:#A4727E/);
-  assert.ok(html.includes("background:#F5EFE8") && html.includes("'Cormorant Garamond'") && html.includes("color:#89645C"), "the website's look");
+  assert.match(html, /<a href="https:\/\/www\.example-wedding\.com\/rsvp\/" class="button" style="[^"]*background:#8F5E6B/);
+  assert.ok(html.includes("background:#F5EFE8") && html.includes("'Newsreader'") && html.includes("color:#5E423C"), "the website's look");
   assert.ok(html.includes("Kaitlyn &amp; Patrick") && html.includes("Saturday, June 12, 2027") && html.includes("The Ritz"));
   assert.ok(html.includes('src="https://example.com/us.jpg"') && html.includes("With love from Indiana"));
 
@@ -2871,8 +2918,7 @@ test("things to do: hidden from guests until published, previewed by an admin, t
   assert.match(preview.data, /<b>Preview\.<\/b>/, "an admin sees a preview");
   assert.equal(preview.headers.get("cache-control"), "private, no-store", "and the preview is never cached");
   assert.equal((preview.data.match(/class="place"/g) || []).length, 99, "every place links to its map");
-  assert.match(preview.data, /May 15, 2027 · Indianapolis/);
-  assert.match(preview.data, /--wm-bg:var\(--bg\)/, "it takes the website's look");
+  assert.match(preview.data, /\/_site\/site\.css/, "it takes the website's look");
   assert.ok(!(await call(env, "/")).data.includes("/things-to-do"), "not in the menu while hidden");
 
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } })).status, 200);
@@ -2880,21 +2926,71 @@ test("things to do: hidden from guests until published, previewed by an admin, t
   assert.equal(live.status, 200);
   assert.ok(!live.data.includes("<b>Preview.</b>"));
   assert.equal(live.headers.get("cache-control"), "public, max-age=60");
-  assert.ok((await call(env, "/")).data.includes('<a href="/things-to-do">Things to Do</a>'), "in the menu");
+  assert.ok((await call(env, "/")).data.includes('<a class="al" href="/things-to-do">Things to Do</a>'), "in the menu");
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: false } })).status, 200);
   assert.equal((await call(env, "/things-to-do")).status, 404, "hidden again");
 });
 
 test("things to do: every name links to a place, and the copy is escaped", async () => {
-  const { SECTIONS, PLACES, guideLine } = await import("../src/guide.js");
-  const lines = SECTIONS.flatMap((s) => [...(s.intro || []), ...s.groups.flatMap((g) => [g.intro || "", ...g.items])]);
+  const { SECTIONS, PLACES, TABS, guideLine } = await import("../src/guide.js");
+  const lines = SECTIONS.flatMap((s) => [...(s.intro || []), ...s.groups.flatMap((g) => [g.intro || "", ...g.items.flatMap((i) => (i.text ? [i.text, ...Object.values(i.without)] : [i]))])]);
   const used = new Set();
   for (const line of lines) for (const m of line.matchAll(/\]\(([^)]+)\)/g)) {
     assert.ok(Object.hasOwn(PLACES, m[1]), `no map link for ${m[1]}`);
     used.add(m[1]);
   }
   assert.deepEqual(Object.keys(PLACES).filter((key) => !used.has(key)), [], "no map links left over from places taken out");
-  assert.equal(guideLine('Try <b> & [Bodhi](bodhi)'), `Try &#60;b&#62; &#38; <a class="place" href="${PLACES.bodhi.replace(/&/g, "&#38;")}" target="_blank" rel="noopener">Bodhi</a>`);
+  assert.equal(guideLine('Try <b> & [Bodhi](bodhi)'), "Try &#60;b&#62; &#38; <strong>Bodhi</strong>");
+  assert.deepEqual(TABS.flatMap((t) => t.sections).sort(), SECTIONS.map((s) => s.short).sort(), "every section is in one tab");
+});
+
+test("things to do: every place has a pin in the city, and the map is ours to serve", async () => {
+  const { PLACES, SECTIONS } = await import("../src/guide.js");
+  const { SPOTS, CHECK_SPOTS } = await import("../src/guide_spots.js");
+  assert.deepEqual(Object.keys(SPOTS).sort(), Object.keys(PLACES).sort());
+  for (const [key, spots] of Object.entries(SPOTS)) for (const [lat, lon] of spots) assert.ok(lat > 39.62 && lat < 39.96 && lon > -86.32 && lon < -85.98, key);
+  for (const key of Object.keys(CHECK_SPOTS)) assert.ok(Object.hasOwn(SPOTS, key), key);
+  assert.ok(SECTIONS.length);
+  const map = JSON.parse(fs.readFileSync(path.join(ROOT, "public/_site/map.json"), "utf8"));
+  for (const [layer, d] of Object.entries(map)) assert.match(d, /^M[\d\sMlz-]+$/, layer);
+  // OpenStreetMap's license asks for the credit, and no map service is ever called.
+  const { env, api } = await codedSite();
+  await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } });
+  assert.ok((await call(env, "/things-to-do")).data.includes('href="https://www.openstreetmap.org/copyright"'));
+  assert.deepEqual(fs.readFileSync(path.join(ROOT, "public/_site/guide.js"), "utf8").match(/fetch\([^)]*\)/g), ['fetch("/_site/map.json")']);
+});
+
+// Asked for: take a closed place off without a code change.
+test("things to do: a hidden place leaves the list and the map, and its line still reads right", async () => {
+  const { SECTIONS, lineWithout, placesIn } = await import("../src/guide.js");
+  const { env, api } = await codedSite();
+  const put = (guide_hidden) => api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true, guide_hidden } });
+  assert.equal((await put("helm")).status, 400);
+  const saved = await put(["helm", "helm", "vida", "constructor", 7]);
+  assert.deepEqual(saved.data.settings.guide_hidden, ["helm", "vida"], "only places the guide has");
+  const page = (await call(env, "/things-to-do")).data;
+  assert.ok(!page.includes('data-place="helm"') && !page.includes('data-place="vida"') && !page.includes("celebratory meal"));
+  assert.ok(page.includes("Coffee at <strong>Commissary</strong> for the best espresso in the city.</p>"), "the other place in its line stays");
+  const spots = JSON.parse(page.match(/id="guide-data">(.*?)<\/script>/)[1]).spots;
+  assert.ok(!Object.hasOwn(spots, "helm") && Object.hasOwn(spots, "commissary"));
+  const places = (await api("/api/admin/website/places")).data.places;
+  assert.equal(places.length, 86);
+  assert.deepEqual(places.filter((p) => p.hidden).map((p) => p.key).sort(), ["helm", "vida"]);
+  assert.ok(places.every((p) => p.pins.length && p.pins.every((u) => u.startsWith("https://www.google.com/maps/search/?api=1&query=39."))));
+  // Each line that names two places says what it becomes without either one.
+  for (const s of SECTIONS) for (const g of s.groups) for (const item of g.items) {
+    const both = placesIn(item.text || item);
+    for (const p of both) {
+      const left = lineWithout(item, new Set([p.key]));
+      if (both.length === 1) assert.equal(left, null);
+      else assert.deepEqual(placesIn(left).map((x) => x.key), both.filter((x) => x.key !== p.key).map((x) => x.key));
+    }
+    assert.equal(lineWithout(item, new Set(both.map((p) => p.key))), null);
+  }
+  // A section with every place hidden leaves no empty heading behind.
+  const pizza = ["king-dough", "futuro", "sams-square-pie"];
+  await put(pizza);
+  assert.ok(!(await call(env, "/things-to-do")).data.includes("<h3>Pizza</h3>"));
 });
 
 // Bug guard: a test email that went through left an old Gmail error on the banner, so a
@@ -3237,6 +3333,7 @@ test("registry: once shown, the website's menu links to it, and an item's name c
   assert.doesNotMatch((await call(env, "/")).data, /href="\/registry"/, "hidden: no link");
   await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   assert.match((await call(env, "/")).data, /<a href="\/registry">Registry<\/a>/);
+  assert.equal((await api("/api/admin/website")).data.pages.find((p) => p.path === "/registry").shown, true, "and the list of pages says so");
   await api("/api/admin/registry/items", { method: "POST", body: { title: "</script><script>alert(1)</script>", kind: "open" } });
   const page = (await call(env, "/registry")).data;
   assert.doesNotMatch(page, /<\/script><script>alert/);

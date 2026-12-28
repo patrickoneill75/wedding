@@ -29,16 +29,12 @@
   .kinds small { display: block; color: var(--text-muted); }
   .edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; }
   @media (max-width: 760px) { .edit-grid { grid-template-columns: minmax(0, 1fr); } }
-  .card-preview { border: 1px solid #DBBBAA; border-radius: 16px; background: #FBF8F4; color: #89645C; padding: 24px 18px; text-align: center; font-family: Georgia, serif; position: sticky; top: 0; }
-  .card-preview .ic { width: 54px; height: 54px; border-radius: 50%; border: 1px solid #DBBBAA; display: inline-flex; align-items: center; justify-content: center; }
-  .card-preview h4 { margin: 12px 0 0; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; font-size: 15px; }
+  .card-preview { border: 1px solid #E3CDBF; border-radius: 24px; background: #FBF8F4; color: #5E423C; padding: 24px 22px; position: sticky; top: 0; }
+  .card-preview h4 { margin: 0; font: 400 24px/1.2 Newsreader, Georgia, serif; color: #4A3631; }
   .card-preview p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
   .card-preview .pbar { height: 7px; border-radius: 99px; background: #EADCD2; margin-top: 14px; overflow: hidden; }
-  .card-preview .pbar span { display: block; height: 100%; background: #A4727E; }
-  .card-preview .give { display: inline-block; margin-top: 14px; padding: 9px 26px; border-radius: 4px; background: #89645C; color: #fff; font-weight: 600; font-size: 14px; }
-  .icons { display: flex; flex-wrap: wrap; gap: 6px; }
-  .icons button { width: 42px; height: 42px; padding: 0; justify-content: center; }
-  .icons button[aria-pressed="true"] { border-color: var(--accent); background: rgba(42, 120, 214, .1); color: var(--accent); }
+  .card-preview .pbar span { display: block; height: 100%; background: #8F5E6B; }
+  .card-preview .give { display: inline-block; margin-top: 14px; padding: 9px 24px; border: 1px solid #DBBBAA; border-radius: 999px; color: #4A3631; font-weight: 600; font-size: 14px; }
   .recips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .recips span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--wash); font-size: 13px; }
   .recips span button { border: 0; padding: 0 6px; background: none; font-size: 15px; line-height: 1; }
@@ -72,29 +68,6 @@ let tab = new URLSearchParams(location.search).get("tab") || "items";
 const TABS = [["items", "Items and gifts"], ["emails", "Emails"]];
 const $c = (c) => money((Number(c) || 0) / 100).replace(/\.00$/, "");
 const dollars = (c) => (c == null ? "" : String(Math.round(c) / 100));
-
-// Line icons, the same drawings as the website's (src/registry_page.js), smaller.
-const ICON_PATHS = {
-  plane: '<path d="M10.5 13.5 3 11l1.5-1.5 8 1 4-4c1-1 2.6-1.3 3.2-.7s.3 2.2-.7 3.2l-4 4 1 8L14.5 22 12 14.5"/><path d="M6 17l-2 .5L3 16.5"/>',
-  hotel: '<path d="M3 19V7"/><path d="M3 15h18v4"/><path d="M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/>',
-  dinner: '<path d="M6 3v7a2 2 0 0 0 2 2v9"/><path d="M10 3v7a2 2 0 0 1-2 2"/><path d="M8 3v5"/><path d="M17 21V3c-2 1.5-3 4-3 7h3"/>',
-  drinks: '<path d="M5 4h10l-5 7z"/><path d="M10 11v8"/><path d="M7 19h6"/><circle cx="17.5" cy="6.5" r="2.5"/>',
-  beach: '<path d="M12 21V10"/><path d="M4 10a8 8 0 0 1 16 0z"/><path d="M3 21h18"/><path d="M12 2v2"/>',
-  boat: '<path d="M3 16h18l-2.5 4h-13z"/><path d="M12 3v13"/><path d="M12 4l6 9h-6"/><path d="M12 7l-5 6h5"/>',
-  car: '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v2H3z"/><circle cx="7.5" cy="13" r=".8"/><circle cx="16.5" cy="13" r=".8"/><path d="M6 18v2M18 18v2"/>',
-  camera: '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  spa: '<path d="M12 20c-4 0-8-3-8-8 3 0 6 1.5 8 4 2-2.5 5-4 8-4 0 5-4 8-8 8z"/><path d="M12 16c-1.5-2-1.5-6 0-10 1.5 4 1.5 8 0 10z"/>',
-  ticket: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
-  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
-  gift: '<path d="M4 11h16v9H4z"/><path d="M3 7h18v4H3z"/><path d="M12 7v13"/><path d="M12 7C10 3 6.5 4 7.5 6s4.5 1 4.5 1zM12 7c2-4 5.5-3 4.5-1S12 7 12 7z"/>',
-};
-function icon(name, size = 22) {
-  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) el.setAttribute(k, v);
-  el.innerHTML = ICON_PATHS[name] || ICON_PATHS.gift;
-  return el;
-}
-const ICON_NAMES = { plane: "Plane", hotel: "Hotel", dinner: "Dinner", drinks: "Drinks", beach: "Beach", boat: "Boat", car: "Car", camera: "Camera", spa: "Spa", ticket: "Tickets", heart: "Heart", gift: "Gift" };
 
 function render() {
   document.getElementById("tabs").replaceChildren(...TABS.map(([key, label]) =>
@@ -187,7 +160,6 @@ function itemsCard() {
   const rows = data.items.map((i, index) => {
     const pct = i.goal_cents ? Math.min(100, Math.round((i.raised_cents / i.goal_cents) * 100)) : 0;
     return h("tr", {},
-      h("td", { style: "width:42px" }, icon(i.icon)),
       h("td", { class: "itemcell" }, h("b", {}, i.title), i.description ? h("span", { class: "muted" }, i.description) : null),
       h("td", {}, kindText(i)),
       h("td", {}, h("span", {}, i.goal_cents ? `${$c(i.raised_cents)} of ${$c(i.goal_cents)}` : `${$c(i.raised_cents)} so far`),
@@ -205,7 +177,7 @@ function itemsCard() {
     h("p", { class: "desc" }, "Guests see them in this order. Untick Shown to hide one without losing it."),
     data.items.length
       ? h("div", { class: "table-wrap" }, h("table", {},
-          h("thead", {}, h("tr", {}, h("th", {}), h("th", {}, "Item"), h("th", {}, "Gift"), h("th", {}, "Raised"), h("th", {}, "Progress bar"), h("th", {}, "Guests"), h("th", {}))),
+          h("thead", {}, h("tr", {}, h("th", {}, "Item"), h("th", {}, "Gift"), h("th", {}, "Raised"), h("th", {}, "Progress bar"), h("th", {}, "Guests"), h("th", {}))),
           h("tbody", {}, rows)))
       : h("p", { class: "muted" }, "No items yet. Add your first: airfare, hotel nights, a dinner out."));
 }
@@ -243,7 +215,6 @@ function giftsCard() {
 function editItem(item) {
   const i = item || { title: "", description: "", icon: "gift", kind: "total", goal_cents: null, unit_cents: null, unit_count: 2, unit_label: "", suggested: [5000, 10000, 25000], min_cents: 2500, show_progress: 1, shown: 1, gifts: 0, raised_cents: 0 };
   openDialog(item ? `Edit ${item.title}` : "Add an item", (close) => {
-    let iconName = i.icon;
     let kind = i.kind;
     const title = h("input", { value: i.title, maxlength: 80, placeholder: "Airfare to Italy" });
     const desc = h("textarea", { rows: 2, maxlength: 400, placeholder: "Two seats across the Atlantic." }, i.description);
@@ -257,14 +228,6 @@ function editItem(item) {
     const shown = h("input", { type: "checkbox", checked: Boolean(i.shown) });
     const msg = h("p", { class: "msg" });
     const preview = h("div", { class: "card-preview" });
-    const icons = h("div", { class: "icons" }, Object.keys(ICON_NAMES).map((name) => {
-      const b = h("button", { type: "button", title: ICON_NAMES[name], "aria-label": ICON_NAMES[name], "aria-pressed": String(name === iconName), onclick: () => {
-        iconName = name;
-        icons.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        draw();
-      } }, icon(name));
-      return b;
-    }));
     const locked = i.gifts > 0;
     const kindBox = (value, label, note) => h("label", {},
       h("input", { type: "radio", name: "kind", value, checked: kind === value, disabled: locked && kind !== value, onchange: () => { kind = value; layout(); } }),
@@ -290,19 +253,18 @@ function editItem(item) {
       const g = kind === "total" ? num(goal) * 100 : kind === "unit" ? num(unitPrice) * num(unitCount) * 100 : 0;
       const pct = g ? Math.min(100, Math.round((i.raised_cents / g) * 100)) : 0;
       preview.replaceChildren(...[
-        h("span", { class: "ic" }, icon(iconName, 26)),
         h("h4", {}, title.value || "Item name"),
         desc.value ? h("p", {}, desc.value) : null,
-        kind === "unit" ? h("p", { style: "font-style:italic" }, `${$c(num(unitPrice) * 100)}${unitLabel.value ? ` ${unitLabel.value}` : " each"}`) : null,
+        kind === "unit" ? h("p", { style: "font-weight:600" }, `${$c(num(unitPrice) * 100)}${unitLabel.value ? ` ${unitLabel.value}` : " each"}`) : null,
         kind !== "open" && progress.checked && g ? h("div", { class: "pbar" }, h("span", { style: `width:${pct}%` })) : null,
-        kind !== "open" && progress.checked && g ? h("p", { style: "font-family:system-ui;font-size:12px" }, `${$c(i.raised_cents)} of ${$c(g)}`) : null,
+        kind !== "open" && progress.checked && g ? h("p", { style: "font-size:12px" }, `${$c(i.raised_cents)} of ${$c(g)}`) : null,
         h("span", { class: "give" }, "Give"),
-        shown.checked ? null : h("p", { style: "font-family:system-ui;font-size:12px;color:#93370d" }, "Hidden from guests")].filter(Boolean));
+        shown.checked ? null : h("p", { style: "font-size:12px;color:#93370d" }, "Hidden from guests")].filter(Boolean));
     }
     for (const el of [title, desc, goal, unitPrice, unitCount, unitLabel, progress, shown]) el.addEventListener("input", draw);
     const submit = async () => {
       const body = {
-        title: title.value, description: desc.value, icon: iconName, kind,
+        title: title.value, description: desc.value, icon: i.icon, kind,
         goal: num(goal), unit_price: num(unitPrice), unit_count: num(unitCount), unit_label: unitLabel.value,
         suggested: suggested.value, min_gift: num(minGift), show_progress: progress.checked, shown: shown.checked,
       };
@@ -323,7 +285,6 @@ function editItem(item) {
       h("div", {},
         h("label", { class: "field" }, "Name", title),
         h("label", { class: "field", style: "margin-top:10px" }, "A line about it (optional)", desc),
-        h("div", { class: "field", style: "margin-top:10px" }, "Icon", icons),
         h("div", { class: "field", style: "margin-top:12px" }, "How guests give"),
         h("div", { class: "kinds" },
           kindBox("total", "Toward a total", "Like airfare: guests give any amount until it's covered."),

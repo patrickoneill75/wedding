@@ -4,9 +4,10 @@ A Cloudflare Worker with two sides:
 
 - **Public**:
   - The wedding website (`/`, `/photo`, `/travel`, `/faq`), coded in `src/website.js`
-    with its words in `src/website_content.js`: the countdown, gallery, hotels and FAQs,
-    an RSVP button at the top, and a footer with a Contact us link (the address is in
-    Settings). It needs nothing from any other site.
+    with its words in `src/website_content.js`: a glass bar across the top (drop-downs on
+    a computer, a menu button on a phone), the gallery, hotels and FAQs, and a footer with
+    a Contact us link. The date, venue, address and contact email come from Settings. One
+    light look, with no dark mode. It needs nothing from any other site but its fonts.
   - The RSVP page at `/rsvp/`, where guests find their name and answer for their
     household.
   - The expense form at `/submit` (behind the same Google sign-in, for us and anyone
@@ -57,12 +58,14 @@ A Cloudflare Worker with two sides:
     a video call after the wedding: their names are filled in, they hit submit, and they
     get a "post-wedding call" tag (a guest filter and an email audience) and a button to
     the registry (its link is in Settings).
-  - **Things to Do** (`/things-to-do`): our guide to Indy on the public website, inside
-    the site's own header and menu, every place a link to Google Maps. It stays hidden (guests get a 404)
+  - **Things to Do** (`/things-to-do`): our guide to Indy on the public website, a list
+    beside our own map of the city, with a pin for every place and directions in Google
+    Maps. The map is a drawing we serve ourselves, so it costs nothing. Hide a place that
+    closed, or check its pin, under Website, Things to Do. It stays hidden (guests get a 404)
     until Settings publishes it; until then admins see a preview. Publishing adds it to
     the site's menu.
-  - **Website**: the list of the website's pages, each a link to the live page. Its words
-    are in `src/website_content.js`: ask Claude to change them.
+  - **Website**: the list of the website's pages and RSVP, each a link to the live page
+    and whether guests can see it. Its words are in `src/website_content.js`: ask Claude to change them.
   - **Finances** (`/admin/personal/`): a private lifetime money model for the two of you,
     only for the emails in `PERSONAL_EMAILS`. It covers income, taxes, budget, accounts,
     loans, the house, cars, kids and retirement, month by month to 95, with scenarios, what-if
@@ -120,8 +123,11 @@ src/gmail.js       the Gmail connection and the email itself (MIME)
 src/calendar.js    the calendar invite (.ics)
 src/email_html.js  guest emails as HTML: the editor's cleaned tags, the plain-text twin, the designs
 src/sync.js        CSV exports and the Drive sync (cron every 5 minutes)
-src/site_common.js shared by the website, Things to Do and the emails: reserved paths, colors, countdown
+src/site_common.js shared by the website, Things to Do and the emails: reserved paths, colors, the date and venue
 src/guide.js       the Things to Do page (/things-to-do) and its copy
+src/guide_spots.js where each place sits on the Things to Do map (from OpenStreetMap)
+public/_site/      the website's look (site.css), scripts, map drawing and photos
+scripts/build_map.mjs  redraws the map from OpenStreetMap downloads
 src/website.js     the wedding website (words: src/website_content.js)
 src/personal.js    the finance tool's server side: the PERSONAL_EMAILS gate and its Drive file
 public/admin/personal/engine.js  the finance model's math (tests: tests/finance_test.mjs)
@@ -135,3 +141,31 @@ tests/             node tests/worker_test.mjs
 ```
 
 See [SETUP.md](SETUP.md) to deploy.
+
+## Bringing back the old website design (for Claude)
+
+The design before the glass redesign (Cormorant Garamond, three lines down each side, a
+sliding phone menu) is commit `5f4df0b`. If Patrick or Kaitlyn asks for it back:
+
+1. Start a branch from the latest `main`. Run `git log --oneline 5f4df0b..origin/main` and
+   note anything later than the redesign, so it isn't lost.
+2. If nothing later touched these files, put them back as they were:
+
+   ```bash
+   git checkout 5f4df0b -- src/website.js src/website_content.js src/site_common.js src/guide.js src/registry_page.js src/email_html.js src/calc.js src/admin_api.js public/rsvp/index.html public/call/index.html public/admin/website.html public/admin/settings.html public/admin/registry.html tests/worker_test.mjs
+   ```
+
+   ```bash
+   git rm src/guide_spots.js scripts/build_map.mjs public/_site/site.css public/_site/site.js public/_site/guide.css public/_site/guide.js public/_site/map.json
+   ```
+
+   If something later did touch them, restore the same way and then put those later
+   changes back by hand. Never restore the whole repo to `5f4df0b`.
+3. For the old look only, leave `src/calc.js`, `src/admin_api.js` and the three
+   `public/admin/` files alone, and keep `weddingFacts` and `lineWithout`: they are what
+   make the date and venue in Settings, the page list and hiding a place work.
+4. No data needs changing. The redesign added two settings (`venue_address`,
+   `guide_hidden`) and no tables. The old code ignores both. Registry items kept their icons.
+5. Put CLAUDE.md decisions 9 and 12 and this file's description of the site back to match.
+6. Run `npm test`, look at every page at 1440 px and 390 px wide, and open a pull request.
+   Merging it to `main` puts the old design live.

@@ -39,7 +39,7 @@
    person's pages allow. Light only: the couple asked for no dark mode. Glass (blur) is
    only on the sidebar, toolbar, menus and tab bar; content stays opaque, and the
    Appearance setting (Glass, Tinted, Solid) plus reduced-transparency fall back to
-   solid. Setup, Budget settings and Things to Do are parts of `settings.html` (`?part=`),
+   solid. Settings, Budget settings and Things to Do are parts of `settings.html` (`?part=`),
    so decision 7 still points at one file. The search box (`/api/admin/search`) is the
    one admin route outside `ROUTE_PAGES`: anyone signed in may call it, it looks only in
    the pages that person has, and it returns names, never amounts. Playground
@@ -69,7 +69,13 @@
     test checks that serving the site fetches nothing and names no Zola). Its words are
     in `src/website_content.js` and its photos in `public/_site/gallery/`: the couple
     asked for it all in code, no editor, and these are on their public site anyway.
-    Guest data still never goes there. Headings use Cormorant Garamond from Google Fonts.
+    Guest data still never goes there. The date, venue and address come from Settings through
+    `weddingFacts` (`src/site_common.js`), which falls back to `WEDDING` in the code.
+    The look is `public/_site/site.css`, shared with the RSVP and call pages: Newsreader
+    for headings and Instrument Sans for the rest (Google Fonts), glass only on what floats
+    (the bar, menus, map controls), few icons, each page its own page. Light only, on every
+    guest page: the couple asked for no dark mode. The design before this one is commit
+    `5f4df0b`; README says how to bring it back.
     The `site_pages`, `web_pages` and `web_photos` tables and the `zola_url` and
     `web_live` settings are no longer used; the migrations that made them stay as shipped.
 
@@ -100,6 +106,14 @@
     Guests see totals, never who gave. Its settings and the gift-alert addresses live in
     D1 (`_registry`), never in the repo. The fee math (`feeFor`) is mirrored in the page's
     script and the Registry page: change all three together.
+
+16. **The Things to Do map** is our own drawing (`public/_site/map.json`, built by
+    `scripts/build_map.mjs`), never a map service: it must stay free. Roads and pins come
+    from OpenStreetMap, so the credit link stays on the map. Pins (`src/guide_spots.js`)
+    are never copied from Google, whose terms don't allow it. On a phone the page opens on
+    Start here as a list, with nothing there pointing at the map; the other tabs offer
+    "Show the map". A guide line that names two places has a `without` for each, so hiding
+    one (`guide_hidden`) leaves a sentence that still reads right.
 
 ## Workflow
 
