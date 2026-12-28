@@ -6,7 +6,7 @@ A Cloudflare Worker with two sides:
   - The wedding website (`/`, `/photo`, `/travel`, `/faq`), coded in `src/website.js`
     with its words in `src/website_content.js`: the countdown, gallery, hotels and FAQs,
     an RSVP button at the top, and a footer with a Contact us link (the address is in
-    Setup). It needs nothing from any other site.
+    Settings). It needs nothing from any other site.
   - The RSVP page at `/rsvp/`, where guests find their name and answer for their
     household.
   - The expense form at `/submit` (behind the same Google sign-in, for us and anyone

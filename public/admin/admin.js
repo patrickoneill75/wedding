@@ -74,13 +74,14 @@ export function setMsg(node, text, kind = "") {
   node.className = `msg ${kind}`;
 }
 
-// The control panel's map: five areas in the sidebar, each with tabs, plus Setup and
+// The control panel's map: six areas in the sidebar, each with tabs, plus Settings and
 // Playground at the bottom. A tab is [href, label, page key]; "admin" is for admins only,
-// the rest can be given to a user in Setup > People (PAGES in src/auth.js). An area shows
+// the rest can be given to a user in Settings > People (PAGES in src/auth.js). An area shows
 // only the tabs its viewer has, and disappears when they have none.
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   guests: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
+  gift: '<rect x="3" y="8" width="18" height="5" rx="1.5"/><path d="M5 13v7.5h14V13M12 8v12.5M12 8c-1.5-3.5-5.5-4.5-6-2s3 2 6 2zM12 8c1.5-3.5 5.5-4.5 6-2s-3 2-6 2z"/>',
   money: '<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19M6.5 15h4"/>',
   day: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 14h4"/>',
   website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
@@ -95,29 +96,29 @@ export const AREAS = [
     ["communications.html?tab=rsvp", "RSVPs", "communications"],
     ["communications.html", "Emails", "communications"],
   ] },
-  { id: "money", label: "Money", reports: true, tabs: [
+  { id: "money", label: "Expenses", reports: true, tabs: [
     ["budget.html", "Budget", "dashboard"],
     ["expenses.html", "Expenses", "expenses"],
     ["vendors.html", "Vendors", "vendors"],
     ["settings.html?part=budget", "Budget settings", "admin"],
   ] },
-  { id: "day", label: "The day", reports: true, tabs: [
+  { id: "day", label: "The Day Of", reports: true, tabs: [
     ["runofshow.html", "Run of show", "runofshow"],
     ["seating.html", "Seating", "seating"],
   ] },
   { id: "website", label: "Website", tabs: [
     ["website.html", "Pages", "website"],
-    ["registry.html", "Registry", "registry"],
     ["settings.html?part=guide", "Things to Do", "admin"],
   ] },
+  { id: "registry", icon: "gift", label: "Registry", tabs: [["registry.html", "Registry", "registry"]] },
 ];
 const BOTTOM = [
-  { id: "setup", label: "Setup", tabs: [["settings.html", "Setup", "admin"]] },
+  { id: "setup", label: "Settings", tabs: [["settings.html", "Settings", "admin"]] },
   // The private finance tool lives behind Playground: only for PERSONAL_EMAILS, checked
   // again on the server for every finance page and route.
   { id: "playground", label: "Playground", tabs: [["playground.html", "Playground", "personal"]] },
 ];
-// Reports isn't an area: the Reports button on Guests, Money and The day opens it.
+// Reports isn't an area: the Reports button on Guests, Expenses and The Day Of opens it.
 const LOOSE = [["reports.html", "Reports", "reports"]];
 
 /** Whether `user` may open the page with this key ("reports", "admin", ...). */
@@ -151,7 +152,7 @@ function findTab(active) {
   return best;
 }
 
-// Glass, Tinted or Solid (Setup > Appearance), kept on this device.
+// Glass, Tinted or Solid (Settings > Appearance), kept on this device.
 export const APPEARANCES = [["glass", "Glass", "See-through bars and menus. The default."], ["tinted", "Tinted", "Mostly solid. Easier to read."], ["solid", "Solid", "No see-through at all."]];
 export function setAppearance(value) {
   if (value === "glass") localStorage.removeItem("glass");
@@ -194,7 +195,7 @@ export async function initPage(active) {
   const areaLink = (area, cls = "") => {
     const tabs = visible(area);
     if (!tabs.length) return null;
-    return h("a", { href: `/admin/${tabs[0][0]}`, class: cls, "aria-current": here?.area === area ? "page" : null }, icon(area.id), area.label);
+    return h("a", { href: `/admin/${tabs[0][0]}`, class: cls, "aria-current": here?.area === area ? "page" : null }, icon(area.icon || area.id), area.label);
   };
   document.body.classList.add("shell");
   document.body.prepend(h("nav", { class: "sidebar glass thick", "aria-label": "Control panel" },
@@ -290,7 +291,7 @@ function newMenu(user) {
 }
 
 /**
- * Phones hide the sidebar, so this menu holds what only the sidebar has: Setup and
+ * Phones hide the sidebar, so this menu holds what only the sidebar has: Settings and
  * Playground (for those who have them), the website and Sign out.
  */
 function phoneMenu(user, bottom) {

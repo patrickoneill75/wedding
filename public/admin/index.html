@@ -74,7 +74,7 @@ const t = data.totals;
 const target = Number(s.budget_target) || 0;
 const cards = [
   h("a", { href: "/admin/budget.html" },
-    h("span", { class: "k" }, "Money"),
+    h("span", { class: "k" }, "Expenses"),
     h("span", { class: "v" }, money(t.projected, true), target ? h("small", {}, ` of ${money(target, true)}`) : null),
     bar([target ? t.projected / target : 0, t.projected > target && target ? "var(--bad)" : "var(--accent)"]),
     h("span", { class: "n" }, `${money(t.paid, true)} paid. ${money(t.owed, true)} still owed.`)),
@@ -106,7 +106,7 @@ const o = data.overdue;
 if (o.count) {
   const names = data.upcoming.filter((u) => u.overdue).slice(0, 3).map((u) => `${u.item} ${money(u.due_amount, true)}`).join(", ");
   needs.push(line("bad", "!", `${o.count} payment${o.count === 1 ? " is" : "s are"} overdue`, names,
-    may("expenses") ? "/admin/expenses.html" : "/admin/budget.html", "Open Money"));
+    may("expenses") ? "/admin/expenses.html" : "/admin/budget.html", "Open Expenses"));
 }
 if (home.registry?.stripe_error) {
   needs.push(line("bad", "!", "Stripe refused a payment page", home.registry.stripe_error.message, "/admin/registry.html", "Open Registry"));
@@ -127,8 +127,8 @@ if (home.registry?.to_thank) {
 }
 if (me.role === "admin" && data.drive) {
   const d = data.drive;
-  if (d.client_configured && !d.connected) needs.push(line("warn", "!", "Google Drive isn't connected", "Your backups to Drive are off.", "/admin/settings.html#drive", "Open Setup"));
-  else if (d.connected && d.last_sync?.error) needs.push(line("bad", "!", "The last Drive sync failed", d.last_sync.error, "/admin/settings.html#drive", "Open Setup"));
+  if (d.client_configured && !d.connected) needs.push(line("warn", "!", "Google Drive isn't connected", "Your backups to Drive are off.", "/admin/settings.html#drive", "Open Settings"));
+  else if (d.connected && d.last_sync?.error) needs.push(line("bad", "!", "The last Drive sync failed", d.last_sync.error, "/admin/settings.html#drive", "Open Settings"));
 }
 if (!needs.length) needs.push(line("ok", "✓", "Nothing needs you right now", "Overdue payments, replies, emails and gifts all show here when they do."));
 document.getElementById("needs").replaceChildren(...needs);
