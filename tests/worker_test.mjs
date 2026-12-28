@@ -1735,7 +1735,7 @@ test("website: the pages, from the content in the code", async () => {
   const home = await api("/");
   assert.equal(home.status, 200);
   assert.ok(home.data.includes("<h1>Kaitlyn<br>&#38; Patrick</h1>"), "both names, big");
-  assert.ok(home.data.includes('<div class="hero"><img src="/_site/gallery/03.jpg"'), "the photo they picked");
+  assert.ok(/<div class="hero"[^>]*><span class="ph"><img src="\/_site\/gallery\/03\.jpg"/.test(home.data), "the photo they picked");
   assert.ok(home.data.includes("<p>Saturday, May 15, 2027</p>"));
   for (const [href, label, now] of [["/", "Home", ' aria-current="page"'], ["/photo", "Gallery", ""], ["/travel", "Travel", ""], ["/faq", "FAQs", ""]]) {
     assert.ok(home.data.includes(`<a class="al" href="${href}"${now}>${label}</a>`), `${label} in the bar`);
@@ -1878,6 +1878,176 @@ test("website: only people with the Website page reach its control panel route",
   assert.equal(pages.status, 200);
   assert.deepEqual(pages.data.pages.map((p) => p.path), ["/", "/photo", "/travel", "/faq", "/things-to-do", "/registry"].filter((p) => pages.data.pages.some((x) => x.path === p)));
   assert.equal((await mo("/api/admin/website")).status, 403);
+});
+
+/* ---- the page editor (Pages) ---- */
+
+const JPEG = (n = 200, fill = 7) => new Uint8Array([0xff, 0xd8, 0xff, ...Array(n).fill(fill)]);
+async function addPhoto(api, env, w = 2400, h = 1600) {
+  const cookie = await sessionCookie(env);
+  const send = (p, method, body, type = "image/jpeg") => worker.fetch(new Request(`${ORIGIN}/api/admin/website/photos${p}`, { method, body, headers: { cookie, "x-wedding": "1", "content-type": type } }), env);
+  const made = await send(`?w=${w}&h=${h}`, "POST", JPEG(300, 1));
+  return { made, id: (await made.clone().json()).id, send };
+}
+
+test("pages: edits stay a draft until Publish, then guests see them; Discard puts it back", async () => {
+  const { env, api } = await codedSite();
+  const at = "/api/admin/website/pages/home";
+  const before = (await call(env, "/")).data;
+  const start = (await api(at)).data;
+  assert.deepEqual([start.draft, start.rev, start.data.names], [false, 0, "Kaitlyn\n& Patrick"]);
+  const saved = await api(at, { method: "PUT", body: { rev: 0, data: { ...start.data, names: "K <b>\n& P", footer: "Us" } } });
+  assert.deepEqual([saved.status, saved.data.draft, saved.data.rev], [200, true, 1]);
+  assert.equal((await call(env, "/")).data, before, "guests see no draft");
+  assert.equal((await api("/api/admin/website")).data.pages[0].draft, true, "the list says it isn't published");
+  assert.ok((await api(`${at}/preview`)).data.includes("K &#60;b&#62;<br>&#38; P</h1>"), "the editor does");
+  const published = await api(`${at}/publish`, { method: "POST", body: { rev: 1 } });
+  assert.deepEqual([published.status, published.data.draft], [200, false]);
+  const live = (await call(env, "/")).data;
+  assert.ok(live.includes("<h1>K &#60;b&#62;<br>&#38; P</h1>") && live.includes('href="/">K &#60;b&#62; &#38; P</a>') && live.includes("<p>Us</p>"), "the names, the bar and the foot, escaped");
+  assert.ok(!live.includes("data-ed"), "no editor marks for guests");
+  assert.equal((await call(env, "/api/public/info")).data.site.header, "K <b> & P", "the RSVP page's bar too");
+  const again = await api(at, { method: "PUT", body: { rev: 2, data: { ...published.data.data, names: "Oops" } } });
+  const back = await api(`${at}/discard`, { method: "POST", body: { rev: again.data.rev } });
+  assert.deepEqual([back.data.data.names, back.data.draft], ["K <b>\n& P", false]);
+  // Typing a change and typing it back leaves nothing to publish.
+  await api(at, { method: "PUT", body: { rev: back.data.rev, data: { ...back.data.data, names: "x" } } });
+  assert.equal((await api(at, { method: "PUT", body: { rev: back.data.rev + 1, data: back.data.data } })).data.draft, false);
+});
+
+test("pages: a save from a page opened before someone else's change is refused, not written over it", async () => {
+  const { api } = await codedSite();
+  const at = "/api/admin/website/pages/faqs";
+  const { data } = (await api(at)).data;
+  assert.equal((await api(at, { method: "PUT", body: { rev: 0, data: { ...data, title: "Hers" } } })).status, 200);
+  const late = await api(at, { method: "PUT", body: { rev: 0, data: { ...data, title: "His" } } });
+  assert.equal(late.status, 409);
+  assert.match(late.data.error, /Someone else changed/);
+  assert.equal((await api(`${at}/publish`, { method: "POST", body: { rev: 0 } })).status, 409);
+  assert.equal((await api(at)).data.data.title, "Hers");
+});
+
+test("pages: hotels and questions can be added and removed; what's half done can't be published", async () => {
+  const { env, api } = await codedSite();
+  const at = "/api/admin/website/pages/travel";
+  const { data } = (await api(at)).data;
+  const inn = { near: true, name: "The \"Inn\"", address: "", phone: "+44 20 7946 0000", note: "", url: "" };
+  assert.equal((await api(at, { method: "PUT", body: { rev: 0, data: { ...data, hotels: [{ ...inn, url: "javascript:alert(1)" }] } } })).status, 400, "only web links");
+  assert.equal((await api(at, { method: "PUT", body: { rev: 0, data: { ...data, hotels: [inn, { near: false, note: "no name yet" }, {}] } } })).status, 200, "a draft may be half done");
+  const stop = await api(`${at}/publish`, { method: "POST", body: { rev: 1 } });
+  assert.equal(stop.status, 400);
+  assert.match(stop.data.error, /A hotel's name/);
+  await api(at, { method: "PUT", body: { rev: 1, data: { ...data, hotels: [inn, {}] } } });
+  const done = await api(`${at}/publish`, { method: "POST", body: { rev: 2 } });
+  assert.equal(done.data.data.hotels.length, 1, "the row left blank is dropped");
+  const page = (await call(env, "/travel")).data;
+  assert.ok(page.includes("The &#34;Inn&#34;") && page.includes('href="tel:+442079460000"') && !page.includes("View rooms"), "no link, no View rooms");
+  assert.ok(!page.includes('id="downtown"'), "an empty list isn't shown");
+  assert.ok(!page.includes("/travel#conrad"), "and the drop-down follows");
+  for (const [, id] of page.matchAll(/href="\/travel#([^"]+)"/g)) assert.ok(page.includes(`id="${id}"`), `no #${id} on Travel`);
+  const faq = "/api/admin/website/pages/faqs";
+  const f = (await api(faq)).data.data;
+  await api(faq, { method: "PUT", body: { rev: 0, data: { ...f, faqs: [{ q: "Parking?", a: "" }] } } });
+  assert.match((await api(`${faq}/publish`, { method: "POST", body: { rev: 1 } })).data.error, /"Parking\?" needs an answer/);
+});
+
+test("pages: a photo goes in as web copies, shows on the page once published, and is cached for good", async () => {
+  const { env, api } = await codedSite();
+  const { made, id, send } = await addPhoto(api, env);
+  assert.equal(made.status, 201);
+  assert.match(id, /^[0-9a-f]{20}$/, "an address nobody can guess");
+  assert.equal((await send(`/${id}/small`, "PUT", JPEG(50, 2))).status, 200);
+  const get = async (size) => { const r = await worker.fetch(new Request(`${ORIGIN}/_photos/${id}-${size}.jpg`), env); return [r, new Uint8Array(await r.arrayBuffer())]; };
+  const [large, bytes] = await get("large");
+  assert.deepEqual([...bytes], [...JPEG(300, 1)], "byte for byte");
+  assert.equal(large.headers.get("content-type"), "image/jpeg");
+  assert.match(large.headers.get("cache-control"), /immutable/);
+  assert.deepEqual([...(await get("small"))[1]], [...JPEG(50, 2)]);
+  assert.equal((await call(env, `/_photos/${"0".repeat(20)}-large.jpg`)).status, 404);
+  const at = "/api/admin/website/pages/gallery";
+  const { data } = (await api(at)).data;
+  // The size is the stored one, whatever the browser says; the center point stays in the photo.
+  const saved = await api(at, { method: "PUT", body: { rev: 0, data: { title: "Us", photos: [{ id, x: 140, y: 20, w: 1, h: 1, alt: '"hi"' }, data.photos[0]] } } });
+  assert.deepEqual(saved.data.data.photos[0], { id, x: 100, y: 20, w: 2400, h: 1600, alt: '"hi"' });
+  await api(`${at}/publish`, { method: "POST", body: { rev: 1 } });
+  const page = (await call(env, "/photo")).data;
+  assert.ok(page.includes(`data-full="/_photos/${id}-large.jpg"`) && page.includes(`srcset="/_photos/${id}-small.jpg 1000w, /_photos/${id}-large.jpg 2400w"`) && page.includes("--x:1;--y:0.2;--r:1.5") && page.includes("&#34;hi&#34;"));
+  assert.equal((await api(at, { method: "PUT", body: { rev: 2, data: { ...data, photos: [{ id: "f".repeat(20) }] } } })).status, 400, "a photo that isn't here");
+  assert.equal((await api(at, { method: "PUT", body: { rev: 2, data: { ...data, photos: [{ id: "x' OR 1=1" }] } } })).status, 400);
+  assert.equal((await worker.fetch(new Request(`${ORIGIN}/api/admin/website/photos?w=10&h=10`, { method: "POST", body: "<svg>", headers: { cookie: await sessionCookie(env), "x-wedding": "1" } }), env)).status, 400, "only JPEGs");
+});
+
+test("pages: a photo no page uses is cleared at the next publish, never one in a draft or just uploaded", async () => {
+  const { env, api } = await codedSite();
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await addPhoto(api, env)).id);
+  const [live, draft, unused, fresh] = ids;
+  env.DB.db.exec(`UPDATE site_photos SET created_at = datetime('now', '-2 days') WHERE id <> '${fresh}'`);
+  const faq = (await api("/api/admin/website/pages/faqs")).data.data;
+  await api("/api/admin/website/pages/faqs", { method: "PUT", body: { rev: 0, data: { ...faq, photo: { id: draft, x: 50, y: 50 } } } });
+  const home = (await api("/api/admin/website/pages/home")).data.data;
+  await api("/api/admin/website/pages/home", { method: "PUT", body: { rev: 0, data: { ...home, photo: { id: live, x: 50, y: 50 } } } });
+  assert.equal((await api("/api/admin/website/pages/home/publish", { method: "POST", body: { rev: 1 } })).status, 200);
+  const left = env.DB.db.prepare("SELECT id FROM site_photos").all().map((r) => r.id);
+  assert.deepEqual(left.sort(), [live, draft, fresh].sort(), `only ${unused} went`);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM site_photo_data").get().n, 3);
+});
+
+test("pages: the original file goes to Google Drive's Website photos, and the page works without Drive", async () => {
+  const { env, api } = await codedSite();
+  const { id, send } = await addPhoto(api, env);
+  const none = await send(`/${id}/original?name=a.jpg`, "PUT", JPEG());
+  assert.equal(none.status, 400);
+  assert.match((await none.json()).error, /Drive/);
+  const put = (key, value) => env.DB.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, JSON.stringify(value));
+  put("_google_drive", { refresh_token: "r", access_token: "a", expires_at: Date.now() + 3600000, email: "a@example.com" });
+  put("_drive_folder", { id: "root1", name: "Wedding" });
+  await withFetch((url, init) => {
+    if ((init.method || "GET") === "GET") return okJson({ files: [] });
+    if (init.method === "POST") return okJson({ id: JSON.parse(init.body).mimeType.includes("folder") ? "folder1" : "file1" });
+    return okJson({ id: "file1" });
+  }, async (calls) => {
+    assert.equal((await send(`/${id}/original?name=${encodeURIComponent("IMG/1.heic")}`, "PUT", JPEG(900), "image/heic")).status, 200);
+    const posts = calls.filter((c) => c.init.method === "POST").map((c) => JSON.parse(c.init.body));
+    assert.deepEqual(posts[0].name, "Website photos");
+    assert.deepEqual([posts[1].name, posts[1].parents], [`${id} IMG 1.heic`, ["folder1"]]);
+    const sent = calls.find((c) => c.init.method === "PATCH");
+    assert.ok(sent.url.includes("/files/file1?uploadType=media") && sent.init.body.byteLength === 903, "the whole file, untouched");
+  });
+  assert.equal((await send(`/${id}/original`, "PUT", "<html>", "text/html")).status, 400);
+});
+
+test("pages: any number of photos fills the gallery's rows, the same in the editor and on the site", async () => {
+  const { tileSizes } = await import("../src/website.js");
+  assert.deepEqual(tileSizes(11), ["g4", "", "", "", "", "gw", "", "", "gw", "", ""], "today's gallery hasn't moved");
+  const cells = { g4: 4, gw: 2, g1: 4, "": 1 };
+  for (let n = 5; n < 40; n++) assert.equal(tileSizes(n).reduce((t, s) => t + cells[s], 0) % 4, 0, `${n} photos leave a gap`);
+  const editor = fs.readFileSync(path.join(ROOT, "public/admin/page-editor.html"), "utf8");
+  const theirs = new Function(`${editor.match(/function tileSizes\(n\) \{[\s\S]*?\n\}/)[0]}; return tileSizes;`)();
+  for (let n = 0; n < 40; n++) assert.deepEqual(theirs(n), tileSizes(n));
+});
+
+test("pages: each page's address opens the editor or the page that changes it; only people with Pages get in", async () => {
+  const { env, api } = await codedSite();
+  const asked = [];
+  env.ASSETS = { fetch: async (r) => { asked.push(new URL(r.url).pathname); return new Response("asset"); } };
+  for (const p of ["home", "gallery", "travel", "faqs"]) assert.equal((await call(env, `/admin/pages/${p}`)).status, 200);
+  assert.deepEqual([...new Set(asked)], ["/admin/page-editor"]);
+  for (const [from, to] of [["/admin/pages/registry", "/admin/registry.html"], ["/admin/pages/things-to-do", "/admin/settings.html?part=guide"], ["/admin/website.html", "/admin/pages/"]]) {
+    const r = await call(env, from);
+    assert.deepEqual([r.status, r.headers.get("location")], [302, to]);
+  }
+  assert.equal((await call(env, "/api/admin/website/pages/home")).status, 401);
+  assert.equal((await call(env, "/api/admin/website/pages/home/preview")).status, 401);
+  assert.equal((await api("/api/admin/website/pages/constructor")).status, 404);
+  assert.equal((await api("/api/admin/website/pages/constructor/preview")).status, 404);
+  await api("/api/admin/users", { method: "POST", body: { email: "mo@example.com", role: "user", pages: ["registry"] } });
+  const cookie = await sessionCookie(env, "mo@example.com");
+  assert.equal((await call(env, "/api/admin/website/pages/home", { cookie })).status, 403);
+  const preview = await api("/api/admin/website/pages/home/preview");
+  assert.equal(preview.headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(preview.headers.get("content-security-policy"), /script-src 'none'/);
+  assert.ok(!preview.data.includes("<script"));
 });
 
 test("the website's footer has a Contact us link from Settings", async () => {
@@ -3543,14 +3713,18 @@ test("home: the summary's extras follow the pages a person has", async () => {
 
 test("control panel: every page opens in the sidebar shell, and the old Settings and dashboard links still land", () => {
   const js = fs.readFileSync(path.join(ROOT, "public/admin/admin.js"), "utf8");
-  for (const file of ["index.html", "budget.html", "guests.html", "communications.html", "expenses.html", "vendors.html", "runofshow.html", "seating.html", "website.html", "registry.html", "settings.html", "playground.html", "reports.html"]) {
+  for (const file of ["index.html", "budget.html", "guests.html", "communications.html", "expenses.html", "vendors.html", "runofshow.html", "seating.html", "registry.html", "settings.html", "playground.html", "reports.html"]) {
     assert.ok(fs.existsSync(path.join(ROOT, "public/admin", file)), file);
     assert.ok(js.includes(`"${file}`), `${file} is in the menu`);
   }
   assert.ok(!/prefers-color-scheme:\s*dark/.test(fs.readFileSync(path.join(ROOT, "public/admin/admin.css"), "utf8")), "light only: the couple asked for no dark mode");
-  // Asked for: these names, and the registry as an area of its own.
-  for (const label of ['label: "Expenses"', 'label: "The Day Of"', 'label: "Registry"', 'label: "Settings"']) assert.ok(js.includes(label), label);
-  assert.ok(!/label: "(Money|The day|Setup)"/.test(js), "the old names are gone");
+  // Asked for: these names; "Website" is now "Pages", last, and holds Registry and Things to Do.
+  for (const label of ['label: "Expenses"', 'label: "The Day Of"', 'label: "Pages"', 'label: "Settings"']) assert.ok(js.includes(label), label);
+  assert.ok(!/label: "(Money|The day|Setup|Website|Registry)"/.test(js), "the old names are gone");
+  const areas = js.slice(js.indexOf("export const AREAS"), js.indexOf("const BOTTOM"));
+  assert.deepEqual([...areas.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]), ["Home", "Guests", "Expenses", "The Day Of", "Pages"]);
+  assert.match(areas, /under: \[\s*\["settings\.html\?part=guide", "Things to Do", "admin"\],\s*\["registry\.html", "Registry", "registry"\]/, "no pill menu for them: a link back to Pages");
+  assert.ok(fs.existsSync(path.join(ROOT, "public/admin/pages/index.html")) && js.includes('"pages/"'));
   // Bug: phones hide the sidebar, and with it the only Sign out, Playground and website links.
   const phone = js.slice(js.indexOf("function phoneMenu"), js.indexOf("function applyLinkParams"));
   for (const want of ["signOut", "Open the website", "bottom.map"]) assert.ok(phone.includes(want), `phone menu has ${want}`);

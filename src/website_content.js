@@ -1,6 +1,7 @@
 /**
- * The words and pictures of the website (src/website.js). To change the site, change
- * this file. The gallery's photos are in public/_site/gallery/, square, 1000 px.
+ * The words and pictures the website starts with (src/website.js). The couple change them in
+ * the control panel under Pages (src/site_content.js); a page they've published there no
+ * longer reads this file. These photos are in public/_site/gallery/, square, 1000 px.
  */
 
 export const SITE = {
@@ -29,19 +30,21 @@ export const MENU = [
 
 export const photo = (n) => `/_site/gallery/${String(n).padStart(2, "0")}.jpg`;
 
-// The gallery, in order: [photo, how big ("g4" is two by two, "gw" is two wide), which
-// part to keep when it's cropped]. A click opens the whole photo.
+// The gallery, in order: [photo, its center point across and down, in percent]. How big each
+// tile is follows from its place (tileSizes in src/website.js). A click opens the whole photo.
 export const GALLERY = [
-  [1, "g4", "50% 70%"], [3, "", "72% 40%"], [8, "", "50% 50%"], [5, "", "50% 50%"], [2, "", "50% 30%"], [7, "gw", "50% 62%"],
-  [4, "", "66% 40%"], [9, "", "50% 60%"], [6, "gw", "50% 40%"], [11, "", "30% 100%"], [10, "", "86% 100%"],
-].map(([n, size, at]) => ({
+  [1, 50, 70], [3, 72, 40], [8, 50, 50], [5, 50, 50], [2, 50, 30], [7, 50, 57],
+  [4, 66, 40], [9, 50, 60], [6, 50, 45], [11, 30, 100], [10, 86, 100],
+].map(([n, x, y]) => ({
+  n,
   src: photo(n),
-  size,
-  at,
+  x,
+  y,
   alt: n === 1 ? "Patrick proposing to Kaitlyn in Highland Park, with the downtown skyline behind them" : `Patrick and Kaitlyn's engagement photo ${n}`,
 }));
 
-// `near` hotels are listed under "Near the venue", the rest under "Downtown".
+// `near` hotels are listed under "Near the venue", the rest under "Downtown". `menu` puts a
+// downtown one in the Travel drop-down.
 export const TRAVEL = {
   intro: "Given that our wedding is in the marvelous month of May here in beautiful Indianapolis, we recommend securing your stay accommodations as early as possible to beat the Indy 500 crowd.",
   hotels: [
@@ -50,10 +53,10 @@ export const TRAVEL = {
     { near: true, name: "Mansion On The Mile B&B", address: ["228 North East Street", "Indianapolis, IN 46204"], note: "A little farther from the venue but another cute option just north of Downtown Indianapolis.", url: "http://www.mansiononthemile.com/" },
     { name: "Sheraton", address: ["31 W Ohio St", "Indianapolis, IN 46204"], phone: "(317) 225-7473", url: "https://www.marriott.com/en-us/hotels/indsc-sheraton-indianapolis-city-centre-hotel/overview/" },
     { name: "Aloft by Marriott Indianapolis Downtown", address: ["136 East Market Street", "Indianapolis, IN"], phone: "(317) 755-2399", url: "https://www.marriott.com/en-us/hotels/indal-aloft-indianapolis-downtown/overview/" },
-    { name: "Conrad Indianapolis", address: ["50 West Washington St.", "Indianapolis, IN"], phone: "(317) 713-5000", url: "https://www.hilton.com/en/hotels/indcici-conrad-indianapolis/" },
+    { menu: true, name: "Conrad Indianapolis", address: ["50 West Washington St.", "Indianapolis, IN"], phone: "(317) 713-5000", url: "https://www.hilton.com/en/hotels/indcici-conrad-indianapolis/" },
     { name: "Indianapolis Marriott Downtown", address: ["350 West Maryland Street", "Indianapolis, IN 46225"], url: "https://www.marriott.com/en-us/hotels/indcc-indianapolis-marriott-downtown/overview/" },
     { name: "The Westin Indianapolis", address: ["241 West Washington Street", "Indianapolis, IN 46204"], url: "https://www.marriott.com/en-us/hotels/indwi-the-westin-indianapolis/overview/" },
-    { name: "JW Marriott Indianapolis", address: ["10 South West Street", "Indianapolis, IN 46204"], url: "https://www.marriott.com/en-us/hotels/indjw-jw-marriott-indianapolis/overview/" },
+    { menu: true, name: "JW Marriott Indianapolis", address: ["10 South West Street", "Indianapolis, IN 46204"], url: "https://www.marriott.com/en-us/hotels/indjw-jw-marriott-indianapolis/overview/" },
   ],
 };
 

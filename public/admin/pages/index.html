@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<title>Pages — Wedding planner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400&display=swap">
+<link rel="stylesheet" href="/admin/admin.css">
+<style>
+  .pagelist { list-style: none; margin: 0; padding: 0; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+  .pagelist li + li { border-top: 1px solid var(--border); }
+  .pagelist li > * { display: flex; align-items: center; gap: 16px; padding: 14px 20px; color: var(--text-primary); text-decoration: none; }
+  .pagelist a:hover { background: var(--surface-2); }
+  .pagelist a:focus-visible { outline-offset: -3px; }
+  .thumb { width: 72px; height: 48px; flex: none; border-radius: 8px; object-fit: cover; background: #EFE4DB; color: #5E423C; display: grid; place-items: center; font: 400 19px/1 Newsreader, Georgia, serif; }
+  .name { flex: 1 1 200px; min-width: 0; }
+  .name b { display: block; color: var(--title); font-size: 16px; }
+  .name small { display: block; font-size: 13px; color: var(--text-muted); }
+  .go { flex: none; min-width: 104px; text-align: right; font-size: 14px; font-weight: 600; color: var(--accent-text); }
+  @media (max-width: 760px) {
+    .pagelist li > * { flex-wrap: wrap; gap: 4px 12px; padding: 14px 16px; }
+    .name { flex: 1 1 0; }
+    .go { min-width: 0; }
+    .pagelist .pill { order: 3; }
+    .pagelist .pill:not(.pill ~ .pill) { margin-left: 84px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar" id="topbar"></div>
+  <div class="row" style="margin-bottom:6px">
+    <div><h1>Pages</h1></div>
+    <span class="spacer"></span>
+    <a class="btn" href="/" target="_blank" rel="noopener">Open the website ↗</a>
+  </div>
+  <p class="sub">Pick a page to change its words and photos. The layout stays as it is.</p>
+  <ul class="pagelist" id="pages"></ul>
+</div>
+
+<script type="module">
+import { api, canSee, initPage, h } from "/admin/admin.js";
+
+const me = await initPage("pages/");
+const data = await api("/api/admin/website");
+
+// Where each page is changed, and who can open that.
+const where = (p) => {
+  if (p.edit) return [`/admin/pages/${p.edit}`, "website"];
+  if (p.path === "/registry") return ["/admin/registry.html", "registry"];
+  return ["/admin/settings.html?part=guide", "admin"];
+};
+const pill = (text, cls = "") => h("span", { class: `pill ${cls}` }, text);
+
+function row(p) {
+  const [href, key] = p.rsvp ? ["/admin/communications.html?tab=rsvp", "communications"] : where(p);
+  const mine = canSee(me, key);
+  return h("li", {}, h(mine ? "a" : "div", mine ? { href } : {},
+    p.photo ? h("img", { class: "thumb", src: p.photo, alt: "", style: `object-position:${p.at}` }) : h("span", { class: "thumb", "aria-hidden": "true" }, "Aa"),
+    h("span", { class: "name" }, h("b", {}, p.label), h("small", {}, p.what)),
+    p.draft ? pill("Not published yet", "partially_paid") : null,
+    p.rsvp ? pill(data.rsvp_open ? "Open for replies" : "Closed", data.rsvp_open ? "paid" : "") : pill(p.shown ? "Guests can see it" : "Hidden", p.shown ? "paid" : ""),
+    mine ? h("span", { class: "go" }, p.rsvp ? "Open RSVPs" : "Edit") : null));
+}
+document.getElementById("pages").replaceChildren(...data.pages.map(row), row({ label: "RSVP", what: "Message at the top, open or closed", rsvp: true }));
+</script>
+</body>
+</html>

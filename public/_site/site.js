@@ -54,7 +54,7 @@
     const show = (i) => {
       at = (i + tiles.length) % tiles.length;
       const tile = tiles[at].querySelector("img");
-      img.src = tile.src;
+      img.src = tiles[at].dataset.full;
       img.alt = tile.alt;
     };
     tiles.forEach((t, i) => t.addEventListener("click", () => { show(i); box.showModal(); }));

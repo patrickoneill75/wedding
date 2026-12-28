@@ -19,6 +19,7 @@ const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const RECEIPTS_FOLDER = "Receipts";
+const PHOTOS_FOLDER = "Website photos";
 const ALL_DRIVES = "supportsAllDrives=true&includeItemsFromAllDrives=true";
 
 export async function saveDriveTokens(env, tokens, who) {
@@ -200,6 +201,26 @@ export async function requireFolder(env) {
   const folder = await getSetting(env, "_drive_folder");
   if (!folder?.id) throw new Error("Pick a Google Drive folder in Settings first.");
   return folder;
+}
+
+/**
+ * Keep a website photo's original file in <folder>/Website photos. The name starts with the
+ * photo's own id, so it's never someone else's file; the file is made first and filled
+ * second, so a 40 MB photo isn't copied in memory to build one request.
+ */
+export async function keepOriginal(env, name, bytes, contentType) {
+  const folder = await requireFolder(env);
+  let photos = await findByName(env, folder.id, PHOTOS_FOLDER, FOLDER_MIME);
+  if (!photos) photos = await createFolder(env, PHOTOS_FOLDER, folder.id);
+  const safe = String(name).replace(/[\\/:*?"<>|\s]+/g, " ").trim().slice(0, 150);
+  const file = (await findByName(env, photos.id, safe)) || (await driveFetch(env, `${DRIVE_API}/files?fields=id&supportsAllDrives=true`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: safe, mimeType: contentType, parents: [photos.id] }),
+  }));
+  return driveFetch(env, `${DRIVE_UPLOAD}/files/${encodeURIComponent(file.id)}?uploadType=media&fields=id&supportsAllDrives=true`, {
+    method: "PATCH", headers: { "content-type": contentType }, body: bytes,
+  });
 }
 
 /** Upload a receipt/contract into <folder>/Receipts. Never overwrites: names are made unique. */

@@ -102,8 +102,9 @@ reports whether each secret is set, never its value.
 5. **The expense form** is `https://www.patrickandkaitlyn.com/submit`: save it on both of your
    phones. It asks for the same Google sign-in as the control panel the first time, and
    picks whichever of you is signed in.
-6. **The website.** It's coded in this repo (`src/website.js`, words in
-   `src/website_content.js`) and goes live with each deploy. Nothing to set up.
+6. **The website.** Nothing to set up. Change its words and photos under **Pages** in the
+   control panel. Connect Google Drive first: the full-size photos you upload are kept there,
+   in a **Website photos** folder.
 
 7. **The expense form's conversation.** The expense form link opens a chat: describe an
    expense or add a receipt photo, and Claude works out where it goes ("there's already

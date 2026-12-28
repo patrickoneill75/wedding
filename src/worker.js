@@ -7,6 +7,7 @@ import { saveGmailTokens } from "./gmail.js";
 import { processComms } from "./comms.js";
 import { scheduledSync } from "./sync.js";
 import { serveWebsite } from "./website.js";
+import { EDITABLE, servePhoto } from "./site_content.js";
 import { handleDayOf } from "./runofshow.js";
 import { handlePersonalApi, isPersonalPath, savePersonalTokens, servePersonalPage } from "./personal.js";
 
@@ -27,6 +28,7 @@ import { handlePersonalApi, isPersonalPath, savePersonalTokens, servePersonalPag
  *   /api/public/*        RSVP and the unlisted expense form (src/public_api.js)
  *   /api/dayof/*         the coordinator's run of show for /dayof/ (src/runofshow.js):
  *                        the day-of link's key, or a sign-in with Run of show
+ *   /_photos/*           photos uploaded for the website (src/site_content.js)
  *   /api/config-check    which secrets are set -- never their values. Unauthenticated
  *                        on purpose: you can't sign in to diagnose a broken sign-in.
  *
@@ -78,6 +80,16 @@ async function handleApi(route, request, env) {
   return json({ error: "Not found." }, 404);
 }
 
+// The website's pages that are changed somewhere other than the page editor, and where the
+// old Website page was.
+const PAGE_LINKS = {
+  "/admin/pages/registry": "/admin/registry.html",
+  "/admin/pages/things-to-do": "/admin/settings.html?part=guide",
+  "/admin/pages/rsvp": "/admin/communications.html?tab=rsvp",
+  "/admin/website": "/admin/pages/",
+  "/admin/website.html": "/admin/pages/",
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -100,7 +112,18 @@ export default {
       await ensureSchema(env);
       return servePersonalPage(request, env);
     }
+    const plain = url.pathname.replace(/\/$/, "");
+    if (Object.hasOwn(PAGE_LINKS, plain)) return new Response(null, { status: 302, headers: { location: PAGE_LINKS[plain] } });
+    // /admin/pages/home, /admin/pages/gallery...: one editor, which reads the address.
+    if (plain.startsWith("/admin/pages/") && EDITABLE.includes(plain.slice("/admin/pages/".length))) {
+      return env.ASSETS.fetch(new Request(`${url.origin}/admin/page-editor`, { headers: request.headers }));
+    }
     const method = request.method.toUpperCase();
+    // Photos the couple uploaded for the website.
+    if (url.pathname.startsWith("/_photos/") && env.DB) {
+      await ensureSchema(env);
+      return servePhoto(request, env);
+    }
     const pageLike = url.pathname === "/index.html" || !url.pathname.includes(".", url.pathname.lastIndexOf("/"));
     // The website: every page-like address that isn't one of our own (src/website.js).
     if ((method === "GET" || method === "HEAD") && env.DB && pageLike) {

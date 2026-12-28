@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<title>Pages — Wedding planner</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<style>
+  body.shell { height: 100vh; height: 100dvh; overflow: hidden; }
+  .wrap { height: 100%; max-width: none; padding-bottom: 20px; display: flex; flex-direction: column; }
+  .toolbar { padding: 14px 0 12px; margin: 0; }
+  .toolbar h1 { margin: 0; font-size: 18px; line-height: 24px; }
+  .toolbar { flex-wrap: nowrap; }
+  .toolbar > * { flex: none; }
+  .toolbar .grow { flex: 1 0 0; }
+  .toolbar #state { flex: 0 1 auto; min-width: 0; }
+  #state { font-size: 13px; color: var(--text-muted); }
+  #state.draft { color: #93370D; font-weight: 600; }
+  #state.bad { color: var(--bad); font-weight: 600; }
+  .pillgroup button[aria-pressed="true"] { background: #fff; color: var(--title); box-shadow: 0 1px 3px rgba(7, 33, 78, .18); }
+  .tips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin: 0 0 12px; font-size: 13.5px; color: var(--text-secondary); }
+  .tips i { display: inline-block; width: 26px; height: 14px; margin-right: 8px; border: 1.5px dashed #6A8FD0; border-radius: 4px; vertical-align: -2px; }
+  .tips i.dot { width: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .tips i.from { border: 0; background: var(--border); }
+  .tips .btn { margin-left: auto; }
+  .stage { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; }
+  .paper { position: relative; overflow: hidden; border-radius: 18px; background: #F5EFE8; box-shadow: 0 0 0 1px rgba(7, 33, 78, .14), 0 10px 30px rgba(7, 33, 78, .1); }
+  .paper iframe { display: block; border: 0; transform-origin: 0 0; }
+  label.btn { position: relative; overflow: hidden; }
+  label.btn input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+  label.btn { font: 600 14px/1.2 var(--font); border-radius: 999px; border: 1px solid var(--accent); padding: 9px 16px; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  label.btn:hover { background: var(--accent-hover); }
+  label.btn:focus-within { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+
+  .panel { position: fixed; right: 12px; top: 12px; bottom: 12px; width: 432px; z-index: 40; display: flex; flex-direction: column; border-radius: var(--r-panel); background: #fff;
+    box-shadow: 0 0 0 1px var(--glass-edge), 0 18px 48px rgba(7, 33, 78, .24); overflow: hidden; }
+  .panel header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 14px 22px; border-bottom: 1px solid var(--border); }
+  .panel header h2 { flex: 1; margin: 0; }
+  .panel .in { flex: 1; overflow-y: auto; padding: 18px 22px 22px; }
+  .panel footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--border); }
+  .center { position: relative; width: fit-content; margin: 0 auto; border-radius: 12px; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; background: #E9EDF4; }
+  .center img { display: block; max-width: 100%; max-height: 330px; pointer-events: none; }
+  .center::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(#ffffff80, #ffffff80) var(--fx) 0 / 1px 100% no-repeat, linear-gradient(#ffffff80, #ffffff80) 0 var(--fy) / 100% 1px no-repeat; }
+  button.dot { position: absolute; z-index: 2; left: var(--fx); top: var(--fy); width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 4px solid #fff; border-radius: 50%;
+    background: rgba(50, 94, 174, .4); box-shadow: 0 0 0 2px var(--accent), 0 2px 10px rgba(0, 0, 0, .4); cursor: grab; touch-action: none; transition: none; }
+  button.dot:active { transform: none; }
+  button.dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; }
+  .lab { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+  .hint { margin: 8px 0 0; font-size: 13px; color: var(--text-muted); }
+  .crops { display: flex; gap: 14px; align-items: flex-end; }
+  .crops figure { margin: 0; }
+  .crops figcaption { margin-top: 6px; font-size: 12.5px; color: var(--text-muted); }
+  /* The website's own crop (.ph in site.css). */
+  .ph { display: block; width: 100%; overflow: hidden; border-radius: 10px; container-type: size; }
+  .ph > img { display: block; width: 100%; height: 100%; object-fit: cover; --pw: max(100cqw, 100cqh * var(--r)); --phh: max(100cqh, 100cqw / var(--r));
+    object-position: clamp(100cqw - var(--pw), 50cqw - var(--x) * var(--pw), 0px) clamp(100cqh - var(--phh), 50cqh - var(--y) * var(--phh), 0px); }
+  .warn { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; background: #FFF4DC; color: #5A4300; font-size: 13.5px; }
+  @media (max-width: 760px) {
+    .wrap { padding-bottom: 96px; }
+    .toolbar { flex-wrap: wrap; }
+    .toolbar .anchor.only-phone { display: none !important; } /* the settings menu is a tap away, on Pages */
+    .toolbar h1 { flex: 1; }
+    #state, .sizes, .tips span { display: none; }
+    .toolbar #state.bad { display: block; flex: 1 0 100%; order: 9; }
+    .tips { margin: 0; } .tips:has(.btn:not([hidden])) { margin-bottom: 10px; }
+    .panel { left: 0; right: 0; top: 56px; bottom: 0; width: auto; border-radius: 22px 22px 0 0; }
+    .center img { max-height: 240px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar" id="topbar"></div>
+  <div class="tips" id="tips">
+    <span><i></i>Click words to change them</span>
+    <span id="photoTip" hidden><i class="dot"></i>Click a photo to replace or center it</span>
+    <span id="dragTip" hidden>Drag photos to change the order</span>
+    <span><i class="from"></i>Grey labels: changed in Settings</span>
+    <label class="btn" id="addPhotos" hidden>Add photos<input type="file" accept="image/*" multiple></label>
+  </div>
+  <div class="stage" id="stage"><div class="paper" id="paper"><iframe id="frame" title="The page, as guests see it"></iframe></div></div>
+</div>
+
+<script type="module">
+/**
+ * One page of the website, shown as guests see it, with its words and photos open to
+ * change: /admin/pages/home, /gallery, /travel and /faqs. The page inside the frame is the
+ * real one, drawn by src/website.js from the draft; data-ed on its text says which part of
+ * `data` it is. Every change saves the draft; guests see it only after Publish.
+ */
+import { api, canSee, h, initPage } from "/admin/admin.js";
+
+const page = location.pathname.replace(/\/$/, "").split("/").pop();
+const TITLES = { home: "Home", gallery: "Gallery", travel: "Travel", faqs: "FAQs" };
+const base = `/api/admin/website/pages/${page}`;
+document.title = `${TITLES[page]} — Wedding planner`;
+
+const el = (id) => document.getElementById(id);
+const state = h("span", { id: "state", role: "status" });
+const discardButton = h("button", { onclick: discard, disabled: true }, "Discard");
+const publishButton = h("button", { class: "primary", onclick: publish, disabled: true }, "Publish");
+const sizeButton = (size, label) => h("button", { type: "button", "aria-pressed": "false", onclick: () => setSize(size), dataset: { size } }, label);
+const sizes = h("div", { class: "pillgroup glass sizes", role: "group", "aria-label": "Preview size" }, sizeButton("computer", "Computer"), sizeButton("phone", "Phone"));
+const me = await initPage("pages/", { tools: [h("h1", {}, TITLES[page]), state, h("span", { class: "grow" }), sizes, discardButton, publishButton] });
+
+let { data, draft, rev } = await api(base);
+let doc = null;        // the page inside the frame
+let stale = false;     // someone else saved first: nothing more is saved from here
+let uploads = 0;       // photos on their way to the page
+let originals = 0;     // and full-size files on their way to Google Drive
+el("photoTip").hidden = page === "travel";
+el("dragTip").hidden = el("addPhotos").hidden = page !== "gallery";
+
+/* ----------------------------------------------------------------- saving ---- */
+
+let timer = null;
+let dirty = false;
+let saving = Promise.resolve(true);
+
+function say(text = "", kind = "") {
+  state.textContent = text || (draft || dirty ? "Not published yet" : "Guests see this version");
+  state.className = kind || (!text && (draft || dirty) ? "draft" : "");
+  buttons();
+}
+function buttons() {
+  discardButton.disabled = publishButton.disabled = stale || uploads > 0 || !(draft || dirty);
+}
+function changed() {
+  dirty = true;
+  say();
+  clearTimeout(timer);
+  timer = setTimeout(save, 700);
+}
+/** Save the draft now. Saves run one after another; false if it didn't save. */
+function save() {
+  clearTimeout(timer);
+  saving = saving.then(async () => {
+    if (!dirty) return true;
+    if (stale) return false;
+    dirty = false;
+    try {
+      ({ draft, rev } = await api(base, { method: "PUT", body: { data, rev } }));
+      say();
+      return true;
+    } catch (error) {
+      dirty = true;
+      stale = /Someone else changed/.test(error.message);
+      say(error.message, "bad");
+      return false;
+    }
+  });
+  return saving;
+}
+addEventListener("beforeunload", (ev) => { if (dirty || uploads || originals) ev.preventDefault(); });
+// Leaving through a link on this page saves first.
+document.addEventListener("click", async (ev) => {
+  const a = ev.target.closest("a[href]");
+  if (!a || a.target || !dirty || ev.metaKey || ev.ctrlKey) return;
+  ev.preventDefault();
+  if (await save()) location.href = a.href;
+});
+
+async function publish() {
+  if (!(await save())) return;
+  publishButton.disabled = true;
+  try {
+    ({ data, draft, rev } = await api(`${base}/publish`, { method: "POST", body: { rev } }));
+    closePanel();
+    await redraw();
+    say("Published. Guests see it within a minute.");
+  } catch (error) {
+    say(error.message, "bad");
+    publishButton.disabled = false;
+  }
+}
+async function discard() {
+  if (!confirm("Discard your changes to this page and go back to what guests see now?")) return;
+  clearTimeout(timer);
+  dirty = false;
+  await saving;
+  try {
+    ({ data, draft, rev } = await api(`${base}/discard`, { method: "POST", body: { rev } }));
+    closePanel();
+    await redraw();
+    say("Your changes are gone. Guests see this version.");
+  } catch (error) {
+    say(error.message, "bad");
+  }
+}
+
+/* ----------------------------------------------------- the page in the frame ---- */
+
+const frame = el("frame");
+let size = "computer";
+function setSize(next) {
+  size = next;
+  for (const b of sizes.children) b.setAttribute("aria-pressed", String(b.dataset.size === size));
+  fit();
+}
+// A computer's page is drawn 1280 wide and shrunk to fit; a phone's is drawn at its real width.
+function fit() {
+  const room = el("stage").getBoundingClientRect();
+  const small = innerWidth <= 760;
+  const wide = small ? room.width : size === "phone" ? 390 : Math.max(1280, room.width);
+  const scale = Math.min(1, room.width / wide);
+  frame.style.cssText = `width:${wide}px;height:${Math.round(room.height / scale)}px;transform:scale(${scale})`;
+  el("paper").style.cssText = `width:${Math.round(wide * scale)}px;height:${Math.round(room.height)}px`;
+}
+addEventListener("resize", fit);
+
+const get = (path) => path.split(".").reduce((o, k) => o?.[k], data);
+function set(path, value) {
+  const keys = path.split(".");
+  const last = keys.pop();
+  keys.reduce((o, k) => o[k], data)[last] = value;
+}
+
+/** Draw the page again from the saved draft, in place: no flash, and it stays where it was. */
+async function redraw() {
+  const response = await fetch(`${base}/preview`, { credentials: "same-origin" });
+  if (!response.ok) return say("The page couldn't be drawn. Reload to try again.", "bad");
+  const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+  for (const sel of ["main", ".foot", ".abar"]) doc.querySelector(sel)?.replaceWith(doc.adoptNode(fresh.querySelector(sel)));
+  dress();
+}
+/** Change the page's parts (add, remove, move): save, draw it again, and go to the new part. */
+async function rebuild(change, goTo) {
+  change();
+  changed();
+  if (!(await save())) return;
+  await redraw();
+  const target = goTo && doc.querySelector(goTo);
+  target?.scrollIntoView({ block: "center" });
+  target?.focus({ preventScroll: true });
+}
+
+const button = (label, onclick, attrs = {}) => {
+  const b = doc.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  for (const [k, v] of Object.entries(attrs)) if (v !== false) b.setAttribute(k, v === true ? "" : v);
+  b.addEventListener("click", (ev) => { ev.preventDefault(); onclick(b); });
+  return b;
+};
+const move = (list, from, to) => list.splice(to, 0, list.splice(from, 1)[0]);
+
+function dress() {
+  for (const node of doc.querySelectorAll("[data-ed]")) dressText(node);
+  for (const node of doc.querySelectorAll("[data-from]")) {
+    if (canSee(me, "admin")) node.append(button("From Settings", async () => { if (await save()) location.href = "/admin/settings.html"; }, { class: "e-from" }));
+    else node.append(Object.assign(doc.createElement("span"), { className: "e-from", textContent: "From Settings" }));
+  }
+  for (const node of doc.querySelectorAll("[data-photo]")) node.append(photoButton("Change photo", node.dataset.photo, "Change the photo"));
+  if (page === "gallery") dressGallery();
+  if (page === "travel") dressHotels();
+  if (page === "faqs") dressQuestions();
+}
+
+function dressText(node) {
+  const key = node.dataset.ed;
+  const manyLines = "lines" in node.dataset;
+  const blank = () => node.classList.toggle("blank", !node.textContent.trim());
+  try { node.contentEditable = "plaintext-only"; } catch { node.contentEditable = "true"; }
+  if (node.contentEditable !== "plaintext-only") {
+    node.contentEditable = "true";
+    node.addEventListener("paste", (ev) => { ev.preventDefault(); doc.execCommand("insertText", false, ev.clipboardData.getData("text/plain")); });
+  }
+  node.spellcheck = true;
+  node.setAttribute("role", "textbox");
+  node.setAttribute("aria-label", node.dataset.label);
+  if (manyLines) node.setAttribute("aria-multiline", "true");
+  node.addEventListener("input", () => {
+    set(key, node.innerText.replace(/\n$/, ""));
+    blank();
+    changed();
+  });
+  node.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" || (ev.key === "Enter" && !manyLines)) { ev.preventDefault(); node.blur(); }
+  });
+  blank();
+}
+
+function dressHotels() {
+  for (const li of doc.querySelectorAll(".hotel")) {
+    const i = Number(li.dataset.item.split(".")[1]);
+    const box = doc.createElement("div");
+    box.className = "e-tools";
+    box.append(
+      button("Change link", (b) => {
+        const open = li.querySelector(".e-link");
+        if (open) return open.remove();
+        const input = Object.assign(doc.createElement("input"), { className: "e-link", type: "url", value: get(`hotels.${i}.url`), placeholder: "https://" });
+        input.setAttribute("aria-label", "Link for View rooms");
+        // Half-typed links aren't saved: it's checked once they're done with it.
+        input.addEventListener("change", () => {
+          let url = input.value.trim();
+          if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
+          if (/[\s"<>]/.test(url)) return say("That link has a space or a quote in it.", "bad");
+          input.value = url;
+          set(`hotels.${i}.url`, url);
+          changed();
+        });
+        b.parentNode.after(input);
+        input.focus();
+      }),
+      button("Remove", () => rebuild(() => data.hotels.splice(i, 1)))
+    );
+    li.firstElementChild.append(box);
+  }
+  for (const list of doc.querySelectorAll(".hotels")) {
+    const near = list.dataset.near === "true";
+    list.after(button(near ? "Add a place near the venue" : "Add a place downtown",
+      () => rebuild(() => data.hotels.push({ near, menu: false, name: "", address: "", phone: "", note: "", url: "" }), `[data-ed="hotels.${data.hotels.length}.name"]`), { class: "e-add" }));
+  }
+}
+
+function dressQuestions() {
+  const items = [...doc.querySelectorAll(".faq[data-item]")];
+  items.forEach((node, i) => {
+    const box = doc.createElement("div");
+    box.className = "e-tools";
+    box.append(
+      button("Move up", () => rebuild(() => move(data.faqs, i, i - 1), `[data-item="faqs.${i - 1}"] .e-tools button`), { disabled: i === 0 }),
+      button("Remove", () => rebuild(() => data.faqs.splice(i, 1)))
+    );
+    node.append(box);
+  });
+  [...doc.querySelectorAll(".faq")].pop().after(button("Add a question", () => rebuild(() => data.faqs.push({ q: "", a: "" }), `[data-ed="faqs.${data.faqs.length}.q"]`), { class: "e-add" }));
+}
+
+/* ----------------------------------------------------------------- photos ---- */
+
+const urls = (id) => (/^g\d+$/.test(id) ? { small: `/_site/gallery/${id.slice(1).padStart(2, "0")}.jpg`, large: `/_site/gallery/${id.slice(1).padStart(2, "0")}.jpg` }
+  : { small: `/_photos/${id}-small.jpg`, large: `/_photos/${id}-large.jpg` });
+const cropVars = (p) => `--x:${p.x / 100};--y:${p.y / 100};--r:${p.w / p.h}`;
+
+// The same as tileSizes in src/website.js: change both together.
+function tileSizes(n) {
+  const out = Array.from({ length: n }, (_, i) => (i === 0 ? "g4" : i > 4 && (i - 5) % 3 === 0 ? "gw" : ""));
+  const extra = n > 5 ? (n - 5) % 3 : 0;
+  if (extra === 1) out[n - 1] = "g1";
+  if (extra === 2) out[n - 1] = out[n - 2] = "gw";
+  return out;
+}
+
+function photoButton(text, path, label) {
+  const b = button("", () => openPhoto(b.dataset.path), { class: "e-photo", "aria-label": label, "data-path": path });
+  const span = doc.createElement("span");
+  span.textContent = text;
+  b.append(span);
+  return b;
+}
+
+let dragging = null;
+function dressGallery() {
+  const list = doc.querySelector(".gal");
+  data.photos.forEach((p, i) => {
+    const li = list.children[i];
+    li.replaceChildren(li.querySelector(".ph"));
+    li.querySelector("img").draggable = false;
+    // Firefox won't drag from inside a button, so here the photo is a plain box.
+    const b = doc.createElement("div");
+    b.className = "e-photo";
+    b.tabIndex = 0;
+    b.setAttribute("role", "button");
+    b.append(doc.createElement("span"));
+    const open = () => openPhoto(`photos.${[...list.children].indexOf(li)}`);
+    b.addEventListener("click", open);
+    b.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
+    li.append(b);
+    li.draggable = true;
+    li.addEventListener("dragstart", (ev) => {
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", "photo");
+      dragging = li;
+      setTimeout(() => li.classList.add("e-drag"));
+    });
+    li.addEventListener("dragenter", () => {
+      if (!dragging || dragging === li) return;
+      const at = [...list.children];
+      movePhoto(at.indexOf(dragging), at.indexOf(li));
+    });
+    li.addEventListener("dragover", (ev) => { if (dragging) ev.preventDefault(); });
+    li.addEventListener("drop", (ev) => ev.preventDefault());
+    li.addEventListener("dragend", () => { li.classList.remove("e-drag"); dragging = null; });
+  });
+  number();
+}
+/** Each tile's number and size follow its place. */
+function number() {
+  const tiles = [...doc.querySelectorAll(".gal li")];
+  const each = tileSizes(tiles.length);
+  tiles.forEach((li, i) => {
+    li.className = `${each[i]}${li === dragging ? " e-drag" : ""}`;
+    const b = li.querySelector(".e-photo");
+    b.firstChild.textContent = i + 1;
+    b.dataset.path = `photos.${i}`;
+    b.setAttribute("aria-label", `Photo ${i + 1} of ${tiles.length}. Open it.`);
+  });
+}
+function movePhoto(from, to) {
+  const list = doc.querySelector(".gal");
+  if (from === to || to < 0 || to >= data.photos.length) return;
+  move(data.photos, from, to);
+  const li = list.children[from];
+  list.insertBefore(li, to > from ? list.children[to].nextSibling : list.children[to]);
+  number();
+  changed();
+}
+
+/** Show `p` in its place on the page, without drawing the page again. */
+function paint(path) {
+  const p = get(path);
+  const img = doc.querySelector(`[data-path="${path}"]`)?.parentNode.querySelector("img");
+  if (!img) return;
+  if (!img.src.endsWith(urls(p.id).large)) { img.removeAttribute("srcset"); img.src = urls(p.id).large; }
+  img.style.cssText = cropVars(p);
+}
+
+let panel = null;
+function closePanel() {
+  panel?.remove();
+  panel = null;
+  doc?.querySelector(".e-photo.on")?.classList.remove("on");
+}
+
+/** The side panel for one photo: its center point, a new file, its description. */
+function openPhoto(path) {
+  closePanel();
+  const p = get(path);
+  const i = path.startsWith("photos.") ? Number(path.split(".")[1]) : -1;
+  const n = i < 0 ? 0 : data.photos.length;
+  doc.querySelector(`[data-path="${path}"]`)?.classList.add("on");
+
+  // The shapes this photo shows in, on a computer and a phone: [name, width / height, drawn width].
+  const tile = i < 0 ? "" : tileSizes(n)[i];
+  const frames = page === "home" ? [["Computer", 2.36, 258], ["Phone", 0.77, 104]] : page === "faqs" ? [["Computer and phone", 0.8, 150]]
+    : [["Computer", { g4: 1.08, gw: 2.22, g1: 4.5 }[tile] || 1.08, tile === "gw" || tile === "g1" ? 250 : 180], ["Phone", tile === "gw" || tile === "g1" ? 2.03 : 1, 116]];
+  const crops = frames.map(([name, ratio, width]) => h("figure", { style: `width:${width}px` },
+    h("span", { class: "ph", style: `height:${Math.round(width / ratio)}px` }, h("img", { src: urls(p.id).large, alt: "", style: cropVars(p) })), h("figcaption", {}, name)));
+
+  const center = h("div", { class: "center" }, h("img", { src: urls(p.id).large, alt: "" }));
+  const mark = () => {
+    center.style.cssText = `--fx:${p.x}%;--fy:${p.y}%`;
+    for (const c of crops) c.querySelector("img").style.cssText = cropVars(p);
+  };
+  const put = (x, y) => {
+    const edge = (v) => Math.round(Math.min(100, Math.max(0, v)));
+    p.x = edge(x);
+    p.y = edge(y);
+    mark();
+    paint(path);
+    changed();
+  };
+  const follow = (ev) => { const r = center.getBoundingClientRect(); put(((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100); };
+  center.addEventListener("pointerdown", (ev) => { try { center.setPointerCapture(ev.pointerId); } catch { /* a pointer that's already gone */ } follow(ev); });
+  center.addEventListener("pointermove", (ev) => { if (ev.buttons) follow(ev); });
+  center.append(h("button", { type: "button", class: "dot", "aria-label": "Center point. Use the arrow keys to move it.", onkeydown: (ev) => {
+    const by = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[ev.key];
+    if (!by) return;
+    ev.preventDefault();
+    put(p.x + by[0], p.y + by[1]);
+  } }));
+  mark();
+
+  const need = page === "home" ? 2400 : 1600;
+  const small = Math.max(p.w, p.h) < need;
+  const note = h("p", { class: "hint", role: "status" });
+  // The panel may have been drawn again by the time there's more to say.
+  const tell = (text) => {
+    const at = document.querySelector(".panel [role=status]");
+    if (at) at.textContent = text;
+    else if (!/^Uploading|^The original is saved/.test(text)) say(text, "bad");
+  };
+  const file = h("input", { type: "file", accept: "image/*", onchange: async () => {
+    const picked = file.files[0];
+    file.value = "";
+    if (!picked) return;
+    const fresh = await upload(picked, tell);
+    if (!fresh) return;
+    // The photo may have moved, or its page been drawn again, while this uploaded.
+    const now = i < 0 ? path : `photos.${data.photos.indexOf(p)}`;
+    if (get(now) !== p) return;
+    Object.assign(p, fresh, { alt: p.alt });
+    paint(now);
+    changed();
+    if (panel === shell) openPhoto(now);
+  } });
+  const shift = (to) => { movePhoto(i, to); openPhoto(`photos.${to}`); doc.querySelector(`[data-path="photos.${to}"]`)?.scrollIntoView({ block: "center" }); };
+  const alt = h("input", { value: p.alt, id: "alt", oninput: () => { p.alt = alt.value; changed(); } });
+
+  const shell = h("section", { class: "panel", "aria-label": "Photo", onkeydown: (ev) => { if (ev.key === "Escape") closePanel(); } },
+    h("header", {}, h("h2", {}, i < 0 ? `${TITLES[page]} photo` : `Photo ${i + 1} of ${n}`), h("button", { type: "button", onclick: closePanel }, "Done")),
+    h("div", { class: "in" },
+      center, h("p", { class: "hint" }, "Drag the dot to what should always stay in view."),
+      h("p", { class: "lab" }, "How guests see it"), h("div", { class: "crops" }, crops),
+      h("p", { class: "lab" }, "Photo file"),
+      h("div", { class: "row" }, h("label", { class: "btn" }, "Upload a new photo", file), h("span", { class: "hint", style: "margin:0" }, `${p.w.toLocaleString("en-US")} × ${p.h.toLocaleString("en-US")} pixels`)),
+      note,
+      small ? h("p", { class: "warn" }, `This photo is small${page === "home" ? " for a full-width spot, so it looks soft on big screens" : ""}. Upload the original if you have it, ${need.toLocaleString("en-US")} pixels wide or more.`) : null,
+      h("p", { class: "lab" }, h("label", { for: "alt" }, "Description, for guests who use a screen reader")), alt),
+    i < 0 ? null : h("footer", {},
+      h("button", { type: "button", disabled: i === 0, onclick: () => shift(i - 1) }, "Move earlier"),
+      h("button", { type: "button", disabled: i === n - 1, onclick: () => shift(i + 1) }, "Move later"),
+      h("span", { class: "spacer" }),
+      h("button", { type: "button", class: "danger", onclick: () => { closePanel(); data.photos.splice(i, 1); doc.querySelectorAll(".gal li")[i].remove(); number(); changed(); } }, "Remove")));
+  panel = shell;
+  document.body.append(shell);
+}
+
+/* -------------------------------------------------------------- uploading ---- */
+
+/** The photo as a JPEG no longer than `edge` on its longest side, under `most` bytes. */
+async function shrink(bitmap, edge, most) {
+  const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(bitmap.width * scale)), height: Math.max(1, Math.round(bitmap.height * scale)) });
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#F5EFE8"; // behind a see-through PNG
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  for (let quality = 0.86; quality > 0.3; quality -= 0.08) {
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", quality));
+    if (blob && blob.size <= most) return { blob, w: canvas.width, h: canvas.height };
+  }
+  throw new Error("That photo couldn't be made small enough for the web.");
+}
+async function send(path, method, body, type) {
+  const response = await fetch(`/api/admin/website/photos${path}`, { method, body, credentials: "same-origin", headers: { "x-wedding": "1", "content-type": type } });
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error || `The upload failed (${response.status}).`);
+  return answer;
+}
+
+/**
+ * Make the two web copies here, send them, then the original for Google Drive. Resolves
+ * once the web copies are up, to the photo for the page, or null after saying what's wrong.
+ */
+async function upload(file, tell) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    tell(/hei[cf]/i.test(`${file.type} ${file.name}`)
+      ? `This browser can't open ${file.name} (an iPhone HEIC photo). Upload it from your iPhone or Safari, or save it as a JPEG first.`
+      : `${file.name} isn't a photo this browser can open.`);
+    return null;
+  }
+  uploads++;
+  buttons();
+  try {
+    tell(`Uploading ${file.name}…`);
+    const large = await shrink(bitmap, 2400, 1300000);
+    const small = await shrink(bitmap, 1000, 400000);
+    const { id } = await send(`?w=${large.w}&h=${large.h}`, "POST", large.blob, "image/jpeg");
+    await send(`/${id}/small`, "PUT", small.blob, "image/jpeg");
+    // The original follows on its own: the page is fine without it, so a failure is a note.
+    originals++;
+    send(`/${id}/original?name=${encodeURIComponent(file.name)}`, "PUT", file, /^image\//.test(file.type) ? file.type : "image/heic")
+      .then(() => tell("The original is saved in Google Drive."), (error) => tell(`The photo is on the page, but its original wasn't saved to Google Drive. ${error.message}`))
+      .finally(() => { originals--; });
+    return { id, x: 50, y: 50, w: large.w, h: large.h };
+  } catch (error) {
+    tell(error.message);
+    return null;
+  } finally {
+    bitmap.close();
+    uploads--;
+    buttons();
+  }
+}
+
+el("addPhotos").querySelector("input").addEventListener("change", async (ev) => {
+  const files = [...ev.target.files];
+  ev.target.value = "";
+  const notes = [];
+  const added = [];
+  for (const [i, file] of files.entries()) {
+    say(`Adding photo ${i + 1} of ${files.length}…`);
+    const fresh = await upload(file, (text) => { if (!/^Uploading|^The original is saved/.test(text)) { notes.push(text); say(notes[0], "bad"); } });
+    if (fresh) added.push({ ...fresh, alt: "" });
+  }
+  if (added.length) {
+    closePanel();
+    const first = data.photos.length;
+    await rebuild(() => data.photos.push(...added), `[data-path="photos.${first}"]`);
+  }
+  if (notes.length) say(notes[0], "bad");
+});
+
+/* ------------------------------------------------------------------ start ---- */
+
+setSize("computer");
+frame.addEventListener("load", () => {
+  doc = frame.contentDocument;
+  doc.head.append(Object.assign(doc.createElement("link"), { rel: "stylesheet", href: "/admin/page-editor-frame.css" }));
+  // Links on the page don't leave it.
+  doc.addEventListener("click", (ev) => { if (ev.target.closest("a")) ev.preventDefault(); });
+  dress();
+  say();
+});
+frame.src = `${base}/preview`;
+</script>
+</body>
+</html>
