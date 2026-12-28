@@ -194,17 +194,26 @@ Items, the card-fee box and the two gift emails are all on the control panel's
 
 Stripe's dashboard changes now and then, so the menu names below may move.
 
-### Try it in test mode first
+### Try it in a sandbox first
 
-1. **Make a Stripe account** at stripe.com. Leave it in **test mode** (the switch in the
-   dashboard) until you've tried a gift end to end.
-2. **Copy the test secret key:** in Stripe's **Developers** area, **API keys**, reveal the
-   **Secret key**. It starts with `sk_test_`.
-3. **Add the webhook:** in **Developers → Webhooks**, add an endpoint:
-   - URL: `https://www.patrickandkaitlyn.com/api/public/registry/webhook`
+Stripe calls its test mode a **sandbox**. Nothing in a sandbox charges a real card.
+
+1. **Make a Stripe account** at stripe.com and stay in the sandbox until you've tried a
+   gift end to end.
+2. **Copy the sandbox secret key:** open the **API keys** page
+   (dashboard.stripe.com/apikeys) in sandbox mode and copy the **Secret key**. It starts
+   with `sk_test_`. If Stripe asks which permissions a new key gets, the site only
+   creates and reads Checkout Sessions.
+3. **Add the webhook:** open the **Webhooks** tab in Workbench
+   (dashboard.stripe.com/webhooks), click **Create an event destination**, then:
+   - Pick **Your account**.
+   - Payload format: **Snapshot**, not Thin. The site reads the payment from the event
+     itself, and a Thin event leaves it out.
    - Events: `checkout.session.completed`, `checkout.session.expired`,
-     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`
-   - After saving, reveal its **Signing secret**. It starts with `whsec_`.
+     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`.
+   - Destination type **Webhook endpoint**, Endpoint URL
+     `https://www.patrickandkaitlyn.com/api/public/registry/webhook`.
+   - On the endpoint's page, reveal the **signing secret**. It starts with `whsec_`.
 4. **Add both in Cloudflare:** **Workers & Pages → wedding → Settings → Variables and
    Secrets → Add**, **Type: Secret**, then **Deploy**:
 
@@ -220,13 +229,14 @@ Stripe's dashboard changes now and then, so the menu names below may move.
 
 ### Go live
 
-1. Finish Stripe's account setup (your details and the bank account for payouts), then
-   switch the dashboard out of test mode.
-2. Repeat steps 2 to 4 in live mode: the live key starts with `sk_live_`, and the live
-   webhook has its own signing secret. Replace both secrets in Cloudflare.
+1. Finish Stripe's account setup (dashboard.stripe.com/account/onboarding): your details
+   and the bank account for payouts.
+2. Switch to **live mode** and repeat steps 2 to 4: the live key starts with `sk_live_`
+   and shows only once, and the live webhook has its own signing secret. Replace both
+   secrets in Cloudflare.
 3. On the Registry page, click **Show to guests**. The registry joins the website's menu.
-4. Optional: turn off Stripe's own receipt emails in its customer email settings, so
-   guests get only your thank-you.
+4. Optional: in **Settings → Business → Customer emails**, under **Payments**, turn off
+   **Successful payments**, so guests get only your thank-you.
 
 Test gifts stay on the Registry page marked **Test**, and the tiles leave them out once
 Stripe is live.

@@ -296,7 +296,8 @@ class StripeError extends Error {}
 
 /** One call to Stripe's API with form-encoded params. */
 async function stripe(env, path, { params = null, method = "POST", idempotency = null } = {}) {
-  const headers = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` };
+  // Trimmed: a key pasted with a stray space or line break would break the header.
+  const headers = { authorization: `Bearer ${String(env.STRIPE_SECRET_KEY).trim()}` };
   if (params) headers["content-type"] = "application/x-www-form-urlencoded";
   if (idempotency) headers["idempotency-key"] = idempotency;
   const response = await fetch(`${STRIPE_API}/${path}`, { method, headers, body: params ? new URLSearchParams(params) : undefined });
@@ -389,7 +390,8 @@ async function checkout(env, request, input) {
   const what = row.kind === "unit" ? `${row.title} (${units} × ${fmtMoney(row.unit_cents)})` : row.title;
   const params = {
     mode: "payment",
-    "payment_method_types[0]": "card",
+    // Cards only (Stripe's newer API refuses the older payment_method_types).
+    "allowed_payment_method_types[0]": "card",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": String(total),
@@ -408,12 +410,21 @@ async function checkout(env, request, input) {
   };
   let session;
   try {
-    session = await stripe(env, "checkout/sessions", { params, idempotency: `registry-gift-${giftId}` });
+    // Unique to this attempt: a gift id can come round again, and Stripe refuses a key
+    // it has seen with other parameters.
+    session = await stripe(env, "checkout/sessions", { params, idempotency: `registry-gift-${giftId}-${crypto.randomUUID()}` });
   } catch (error) {
-    // Nothing was charged: let the hold go.
-    await run(env, "DELETE FROM registry_gifts WHERE id = ?", giftId);
+    // Nothing was charged: let the hold go. Kept as failed, not deleted, so its id
+    // is never handed to the next gift.
+    await run(env, "UPDATE registry_gifts SET status = 'failed' WHERE id = ?", giftId);
     console.error("Stripe checkout failed:", error.message);
-    return json({ error: "We couldn't reach the payment page just now. Please try again in a minute." }, 502);
+    // Guests get a plain apology; the Registry page, and a signed-in admin trying the
+    // page, get Stripe's own reason, so a setup problem can be fixed.
+    const detail = String(error.message).slice(0, 400);
+    await setSetting(env, "_registry_stripe_error", { message: detail, at: new Date().toISOString() });
+    const viewer = await currentUser(request, env);
+    const admin = viewer && (viewer.role === "admin" || viewer.pages.includes("registry"));
+    return json({ error: "We couldn't reach the payment page just now. Please try again in a minute.", ...(admin ? { detail } : {}) }, 502);
   }
   await run(env, "UPDATE registry_gifts SET session_id = ? WHERE id = ?", String(session.id), giftId);
   return json({ url: session.url });
@@ -639,7 +650,7 @@ async function overview(env) {
     gifts,
     icons: ICONS,
     fill_ins: REGISTRY_FILL_INS.map(([key, label]) => ({ key, label })),
-    stripe: { mode: stripeMode(env), webhook: Boolean(env.STRIPE_WEBHOOK_SECRET) },
+    stripe: { mode: stripeMode(env), webhook: Boolean(env.STRIPE_WEBHOOK_SECRET), last_error: await getSetting(env, "_registry_stripe_error") },
     gmail: await gmailStatus(env),
   };
 }
