@@ -1721,6 +1721,12 @@ test("website: every page is served from the code, with nothing fetched and no t
   const wrangler = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
   assert.ok(!/zola/i.test(wrangler), "no Zola settings in wrangler.jsonc");
   assert.ok(!fs.existsSync(path.join(ROOT, ".github/workflows/zola-refresh.yml")), "no daily copy job");
+  // Bug: the RSVP page (a static file, not served by the Worker) still loaded Radiograph
+  // from the removed /_site/fonts route, so every guest visit asked for a 404.
+  for (const file of ["public/rsvp/index.html", "public/call/index.html", "public/submit/index.html", "public/dayof/index.html"]) {
+    if (!fs.existsSync(path.join(ROOT, file))) continue;
+    assert.ok(!/zola|_site\/fonts|Radiograph/i.test(fs.readFileSync(path.join(ROOT, file), "utf8")), `${file} still points at Zola`);
+  }
 });
 
 test("website: the pages, from the content in the code", async () => {
@@ -3284,6 +3290,7 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   const asAdmin = await withStripe(() => api("/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 5000, name: "A", email: "a@example.com" } }), { fail: true });
   assert.match(asAdmin.result.data.detail, /Stripe answered 401: Invalid API Key/, "a signed-in admin sees Stripe's reason, to fix the setup");
   assert.match((await api("/api/admin/registry")).data.stripe.last_error.message, /Invalid API Key/, "and the Registry page shows it");
+  assert.ok((await api("/api/admin/summary")).data.home.registry.stripe_error, "and Home warns about it");
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts WHERE status = 'pending'").get().n, 0, "the hold is let go");
   // Bug: a refused gift was deleted, so the retry got the same id and the same
   // idempotency key, and Stripe refused the retry as a reused key.
@@ -3292,6 +3299,9 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   assert.equal(new Set(keys).size, 2, "each attempt sends its own idempotency key");
   const ids = env.DB.db.prepare("SELECT id FROM registry_gifts ORDER BY id").all().map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length);
+  // Bug: the warning stayed on Home for 7 days after Stripe worked again.
+  await withStripe(give);
+  assert.equal((await api("/api/admin/summary")).data.home.registry.stripe_error, null, "a checkout that works clears it");
   const noKey = await registrySetup({ stripe: false });
   await noKey.api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   assert.equal((await call(noKey.env, "/api/public/registry/checkout", { method: "POST", body: { item_id: noKey.items[0].id, amount: 5000, name: "A", email: "a@example.com" } })).status, 503);
@@ -3441,6 +3451,10 @@ test("control panel: every page opens in the sidebar shell, and the old Settings
     assert.ok(js.includes(`"${file}`), `${file} is in the menu`);
   }
   assert.ok(!/prefers-color-scheme:\s*dark/.test(fs.readFileSync(path.join(ROOT, "public/admin/admin.css"), "utf8")), "light only: the couple asked for no dark mode");
+  // Bug: phones hide the sidebar, and with it the only Sign out, Playground and website links.
+  const phone = js.slice(js.indexOf("function phoneMenu"), js.indexOf("function applyLinkParams"));
+  for (const want of ["signOut", "Open the website", "bottom.map"]) assert.ok(phone.includes(want), `phone menu has ${want}`);
+  assert.ok(js.includes("phoneMenu(user, BOTTOM.filter("), "the toolbar shows it, with Setup and Playground only for those who have them");
   const settings = fs.readFileSync(path.join(ROOT, "public/admin/settings.html"), "utf8");
   for (const id of ["drive", "gmail", "guest-count", "users"]) assert.ok(settings.includes(`id="${id}"`), `#${id} still opens its card`);
 });

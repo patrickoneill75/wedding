@@ -217,7 +217,7 @@ export async function initPage(active) {
     searchBox(),
     here?.area.reports && canSee(user, "reports") ? h("div", { class: "pillgroup glass" }, h("a", { href: "/admin/reports.html" }, "Reports")) : null,
     newMenu(user),
-    canSee(user, "admin") ? h("a", { class: "pillgroup glass only-phone", href: "/admin/settings.html", "aria-label": "Setup", style: "height:40px;padding:0 12px" }, icon("setup", 18)) : null,
+    phoneMenu(user, BOTTOM.filter((a) => visible(a).length)),
   ].filter(Boolean));
   addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
@@ -286,6 +286,23 @@ function newMenu(user) {
   const dd = dropdown(wrap);
   wrap.append(h("button", { class: "pillgroup glass", style: "height:40px;padding:0 16px;font-weight:600", "aria-haspopup": "menu",
     onclick: () => (dd.isOpen ? dd.close() : dd.open(items.map(([, label, href]) => h("a", { href, role: "menuitem" }, label)))) }, "+ New"));
+  return wrap;
+}
+
+/**
+ * Phones hide the sidebar, so this menu holds what only the sidebar has: Setup and
+ * Playground (for those who have them), the website and Sign out.
+ */
+function phoneMenu(user, bottom) {
+  const wrap = h("div", { class: "anchor only-phone" });
+  const dd = dropdown(wrap);
+  const items = () => [
+    ...bottom.map((a) => h("a", { href: `/admin/${a.tabs[0][0]}`, role: "menuitem" }, a.label)),
+    h("a", { href: "/", target: "_blank", rel: "noopener", role: "menuitem" }, "Open the website ↗"),
+    h("a", { href: "#", role: "menuitem", onclick: (ev) => { ev.preventDefault(); signOut(); } }, "Sign out", h("small", {}, user.email)),
+  ];
+  wrap.append(h("button", { class: "pillgroup glass", style: "height:40px;padding:0 12px", "aria-label": "More", "aria-haspopup": "menu",
+    onclick: () => (dd.isOpen ? dd.close() : dd.open(items())) }, icon("setup", 18)));
   return wrap;
 }
 

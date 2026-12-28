@@ -427,6 +427,8 @@ async function checkout(env, request, input) {
     return json({ error: "We couldn't reach the payment page just now. Please try again in a minute.", ...(admin ? { detail } : {}) }, 502);
   }
   await run(env, "UPDATE registry_gifts SET session_id = ? WHERE id = ?", String(session.id), giftId);
+  // Stripe works again: clear the last refusal, so Home stops warning about it.
+  await run(env, "DELETE FROM settings WHERE key = '_registry_stripe_error'");
   return json({ url: session.url });
 }
 
