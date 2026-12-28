@@ -34,7 +34,7 @@
    The registry page and its API show items and totals only, never a giver's name or email.
 
 9. **The control panel shell** (`public/admin/admin.js`): a sidebar of areas (`AREAS`:
-   Home, Guests, Money, The day, Website; then Setup and Playground), each area's pages as
+   Home, Guests, Expenses, The Day Of, Website, Registry; then Settings and Playground), each area's pages as
    tabs in the toolbar, and a bottom tab bar on phones. An area shows only the tabs a
    person's pages allow. Light only: the couple asked for no dark mode. Glass (blur) is
    only on the sidebar, toolbar, menus and tab bar; content stays opaque, and the

@@ -36,7 +36,7 @@
 <body>
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
-  <h1 id="title">Setup</h1>
+  <h1 id="title">Settings</h1>
   <p class="sub" id="subtitle">Things you set once.</p>
 
   <form class="card" id="weddingForm">
@@ -155,11 +155,11 @@
 <script type="module">
 import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog, APPEARANCES, setAppearance } from "/admin/admin.js";
 
-// This page is three tabs in the control panel: Setup (the default), Money's Budget
+// This page is three tabs in the control panel: Settings (the default), Expenses' Budget
 // settings, and Website's Things to Do. ?part= picks one; a link to a card
 // (#drive, #guest-count) opens the part that holds it.
 const PARTS = {
-  setup: { title: "Setup", sub: "Things you set once. Money, guests and the website have their own areas.", cards: ["weddingForm", "siteForm", "gmail", "drive", "importForm", "users", "appearance"] },
+  setup: { title: "Settings", sub: "Things you set once. Expenses, guests, the registry and the website have their own areas.", cards: ["weddingForm", "siteForm", "gmail", "drive", "importForm", "users", "appearance"] },
   budget: { title: "Budget settings", sub: "Changes here re-price every expense that depends on them.", cards: ["budgetForm", "guest-count", "calcForm"] },
   guide: { title: "Things to Do", sub: "Your guide to the city, on the website.", cards: ["guideCard"] },
 };
