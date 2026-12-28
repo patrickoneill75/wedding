@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<title>Budget — Wedding planner</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<style>
+  .card-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .card-head .spacer { flex: 1; }
+  .counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+  .counts div { background: var(--wash); border-radius: 8px; padding: 8px 10px; }
+  .counts b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .counts span { font-size: 12px; color: var(--text-secondary); }
+  .basis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .basis .text { flex: 1 1 320px; font-size: 13px; color: var(--text-secondary); }
+  .basis .text b { color: var(--text-primary); }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .tile.alert .value { color: var(--bad); }
+  .empty { color: var(--text-muted); font-size: 13px; padding: 12px 0; }
+  /* pie */
+  .pie-wrap { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+  .pie-wrap .chart { width: 240px; flex: 0 0 240px; }
+  .pie-legend { flex: 0 1 440px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .pie-legend .row { display: grid; grid-template-columns: 12px 1fr auto 48px; gap: 10px; align-items: center; padding: 4px 6px; border-radius: 6px; }
+  .pie-legend .row:hover { background: var(--wash); }
+  .pie-legend .swatch { width: 12px; height: 12px; border-radius: 3px; }
+  .pie-legend .amt { font-variant-numeric: tabular-nums; }
+  .pie-legend .share { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 5px 11px; font-size: 12.5px; color: var(--text-secondary); }
+  .seg button.on { background: var(--wash); color: var(--text-primary); font-weight: 600; }
+  .chart .center-value { fill: var(--text-primary); font-size: 20px; font-weight: 650; }
+  /* pivot */
+  .pivot td.label { white-space: normal; }
+  .pivot tr.lvl0 td { background: var(--surface-2); font-weight: 650; }
+  .pivot tr.lvl1 td { font-weight: 600; }
+  .pivot tr.lvl1 td.label { padding-left: 28px; }
+  .pivot tr.lvl2 td.label { padding-left: 52px; color: var(--text-secondary); }
+  .pivot tr.lvl2 { cursor: pointer; }
+  .pivot tr.lvl2:hover td { background: var(--wash); }
+  .pivot button.toggle { border: 0; background: none; padding: 0 6px 0 0; color: var(--text-muted); font-size: 11px; width: 18px; }
+  .pivot tfoot td { font-weight: 650; background: var(--surface-2); }
+  .pivot .num { width: 140px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar" id="topbar"></div>
+  <h1 id="title">Budget</h1>
+  <p class="sub" id="subtitle">Loading…</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <div class="card-head"><h2>Upcoming payments</h2><span class="spacer"></span><a href="/admin/expenses.html">All expenses →</a></div>
+    <div id="upcoming"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2 id="pieTitle">Expenses by category</h2><span class="spacer"></span>
+      <div class="seg" id="pieMode"><button data-mode="category" class="on">By category</button><button data-mode="subcategory">By subcategory</button></div>
+    </div>
+    <p class="desc">Projected cost: the latest quote or price, or what was paid once it's paid. Hover a slice for details.</p>
+    <div class="pie-wrap"><div class="chart" id="pie"></div><div class="pie-legend" id="pieLegend"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Estimated vs. actual cost</h2><span class="spacer"></span>
+      <button class="small" id="expandAll">Expand all</button>
+      <button class="small" id="collapseAll">Collapse all</button>
+    </div>
+    <p class="desc">Estimated is each item's original estimate. Actual is its real cost once it's quoted, booked or paid;
+      items still at the estimate stage show a dash. Click an item to open it.</p>
+    <div class="table-wrap">
+      <table class="pivot">
+        <thead><tr><th>Category / subcategory / item</th><th class="num">Estimated cost</th><th class="num">Actual cost</th></tr></thead>
+        <tbody id="pivotBody"></tbody>
+        <tfoot id="pivotFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { api, canSee, initPage, h, money, fmtDate, showTooltip, hideTooltip } from "/admin/admin.js";
+
+let data;
+// Subcategories start collapsed; categories open. Keys: "c:<category>" / "s:<category>\u0000<subcategory>".
+const collapsed = new Set();
+let collapsedSeeded = false;
+
+function render() {
+  const s = data.settings;
+  const target = Number(s.budget_target) || 0;
+  const bits = [`${data.totals.items} budget items, ${data.totals.unpriced} still need a price`];
+  if (target > 0) bits.unshift(`Budget ${money(target, true)}`);
+  document.getElementById("subtitle").textContent = bits.join(" · ");
+  renderTiles();
+  renderUpcoming();
+  renderPie();
+  renderPivot();
+}
+
+/* ------------------------------------------------------------------ money -- */
+
+function renderTiles() {
+  const t = data.totals;
+  const target = Number(data.settings.budget_target) || 0;
+  const tile = (label, value, note, cls = "") =>
+    h("div", { class: `tile ${cls}` }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), note && h("div", { class: "note" }, note));
+  const o = data.overdue;
+  document.getElementById("tiles").replaceChildren(
+    tile("Projected total", money(t.projected, true),
+      target > 0 ? `${money(Math.abs(target - t.projected), true)} ${t.projected > target ? "over" : "under"} the ${money(target, true)} budget` : null),
+    tile("Paid", money(t.paid, true), `${t.projected ? Math.round((t.paid / t.projected) * 100) : 0}% of projected`),
+    tile("Still owed", money(t.owed, true), null),
+    o.count
+      ? tile("Overdue", money(o.amount, true), `${o.count} payment${o.count === 1 ? "" : "s"} past due`, "alert")
+      : tile("Overdue", "$0", "Nothing past due"),
+  );
+}
+
+function renderUpcoming() {
+  const host = document.getElementById("upcoming");
+  if (!data.upcoming.length) {
+    host.replaceChildren(h("div", { class: "empty" }, "No due dates set. Add them to expenses on the Expenses page."));
+    return;
+  }
+  host.replaceChildren(h("div", { class: "table-wrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "Due"), h("th", {}, "Item"), h("th", {}, "Category"), h("th", { class: "num" }, "Amount due"))),
+    h("tbody", {}, data.upcoming.slice(0, 10).map((u) => h("tr", canSee(me, "expenses") ? { class: "clickable", onclick: () => (location.href = `/admin/expenses.html#${u.id}`) } : {},
+      h("td", {}, u.overdue ? h("span", { class: "pill overdue" }, `Overdue · ${fmtDate(u.due_date)}`) : fmtDate(u.due_date)),
+      h("td", {}, u.item, u.vendor ? h("div", { class: "muted" }, u.vendor) : null),
+      h("td", { class: "muted" }, u.category || ""),
+      h("td", { class: "num" }, money(u.due_amount))))))),
+    data.upcoming.length > 10 ? h("p", { class: "desc", style: "margin:8px 0 0" }, `And ${data.upcoming.length - 10} more on the Expenses page.`) : "");
+}
+
+/* -------------------------------------------------------------------- pie -- */
+
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) node.setAttribute(k, v);
+  for (const c of children.flat()) if (c) node.append(typeof c === "string" ? document.createTextNode(c) : c);
+  return node;
+}
+
+let pieMode = "category";
+for (const b of document.querySelectorAll("#pieMode button")) {
+  b.addEventListener("click", () => {
+    pieMode = b.dataset.mode;
+    for (const other of document.querySelectorAll("#pieMode button")) other.classList.toggle("on", other === b);
+    document.getElementById("pieTitle").textContent = `Expenses by ${pieMode}`;
+    renderPie();
+  });
+}
+
+function renderPie() {
+  const host = document.getElementById("pie");
+  const legend = document.getElementById("pieLegend");
+  // Biggest first, colors in fixed slot order; past seven slices the rest fold into "Other".
+  const groups = new Map();
+  for (const it of data.items) {
+    if (!(it.projected > 0)) continue;
+    const cat = it.category || "Uncategorized";
+    const key = pieMode === "subcategory" ? `${cat}\u0000${it.subcategory || "Other"}` : cat;
+    if (!groups.has(key)) groups.set(key, { name: pieMode === "subcategory" ? it.subcategory || "Other" : cat, category: cat, value: 0, items: 0 });
+    const g = groups.get(key);
+    g.value += it.projected;
+    g.items++;
+  }
+  let slices = [...groups.values()].sort((a, b) => b.value - a.value);
+  // The same subcategory name under two categories gets its category added.
+  const seen = new Map();
+  for (const s of slices) seen.set(s.name, (seen.get(s.name) || 0) + 1);
+  for (const s of slices) if (seen.get(s.name) > 1) s.name = `${s.name} (${s.category})`;
+  if (slices.length > 8) {
+    const rest = slices.slice(7);
+    slices = [...slices.slice(0, 7), { name: `Other (${rest.length})`, category: "", value: rest.reduce((s, r) => s + r.value, 0), items: rest.reduce((s, r) => s + r.items, 0) }];
+  }
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  if (!total) {
+    host.replaceChildren(h("div", { class: "empty" }, "Nothing priced yet."));
+    legend.replaceChildren();
+    return;
+  }
+  const size = 240, r = 110, inner = 66, cx = size / 2, cy = size / 2;
+  const root = svg("svg", { viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "Projected cost by category" });
+  const point = (angle, radius) => [cx + radius * Math.sin(angle), cy - radius * Math.cos(angle)];
+  let start = 0;
+  const tip = (e, s) => showTooltip(e, s.name, [
+    ...(pieMode === "subcategory" && s.category ? [["Category", s.category]] : []),
+    ["Projected", money(s.value)], ["Share", `${Math.round((s.value / total) * 1000) / 10}%`], ["Items", String(s.items)]]);
+  slices.forEach((s, i) => {
+    s.color = `var(--series-${i + 1})`;
+    const sweep = (s.value / total) * Math.PI * 2;
+    let shape;
+    if (slices.length === 1) {
+      shape = svg("path", { d: `M${cx},${cy - r} A${r},${r} 0 1 1 ${cx - 0.01},${cy - r} L${cx - 0.01},${cy - inner} A${inner},${inner} 0 1 0 ${cx},${cy - inner} Z`, fill: s.color });
+    } else {
+      const end = start + sweep;
+      const large = sweep > Math.PI ? 1 : 0;
+      const [x1, y1] = point(start, r), [x2, y2] = point(end, r), [x3, y3] = point(end, inner), [x4, y4] = point(start, inner);
+      // A 2px surface-colored edge separates touching slices.
+      shape = svg("path", { d: `M${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} L${x3},${y3} A${inner},${inner} 0 ${large} 0 ${x4},${y4} Z`,
+        fill: s.color, stroke: "var(--surface-1)", "stroke-width": 2, "stroke-linejoin": "round" });
+      start = end;
+    }
+    shape.addEventListener("mousemove", (e) => tip(e, s));
+    shape.addEventListener("mouseleave", hideTooltip);
+    root.append(shape);
+  });
+  root.append(svg("text", { x: cx, y: cy + 2, "text-anchor": "middle", class: "center-value" }, money(total, true)));
+  root.append(svg("text", { x: cx, y: cy + 20, "text-anchor": "middle" }, "projected"));
+  host.replaceChildren(root);
+  legend.replaceChildren(...slices.map((s) => {
+    const row = h("div", { class: "row" },
+      h("span", { class: "swatch", style: `background:${s.color}` }), h("span", {}, s.name),
+      h("span", { class: "amt" }, money(s.value, true)), h("span", { class: "share" }, `${Math.round((s.value / total) * 100)}%`));
+    row.addEventListener("mousemove", (e) => tip(e, s));
+    row.addEventListener("mouseleave", hideTooltip);
+    return row;
+  }));
+}
+
+/* ------------------------------------------------------------------ pivot -- */
+
+function buildTree(items) {
+  const cats = new Map();
+  for (const it of items) {
+    if (it.status === "cancelled" && !it.actual) continue;
+    const cat = it.category || "Uncategorized";
+    const sub = it.subcategory || "—";
+    if (!cats.has(cat)) cats.set(cat, new Map());
+    const subs = cats.get(cat);
+    if (!subs.has(sub)) subs.set(sub, []);
+    subs.get(sub).push(it);
+  }
+  return cats;
+}
+
+// A group's actual is the sum of the actuals it has; a dash only when none are known yet.
+function sums(items) {
+  const known = items.filter((i) => i.actual != null);
+  return { estimate: items.reduce((s, i) => s + (i.estimate || 0), 0), actual: known.length ? known.reduce((s, i) => s + i.actual, 0) : null };
+}
+
+function renderPivot() {
+  const tree = buildTree(data.items);
+  if (!collapsedSeeded) {
+    for (const [cat, subs] of tree) for (const sub of subs.keys()) collapsed.add(`s:${cat}\u0000${sub}`);
+    collapsedSeeded = true;
+  }
+  const rows = [];
+  const toggle = (key) => h("button", { class: "toggle", "aria-label": collapsed.has(key) ? "Expand" : "Collapse",
+    onclick: (e) => { e.stopPropagation(); collapsed.has(key) ? collapsed.delete(key) : collapsed.add(key); renderPivot(); } },
+    collapsed.has(key) ? "▶" : "▼");
+  const cell = (v) => h("td", { class: "num" }, v == null ? h("span", { class: "muted" }, "—") : money(v));
+  for (const [cat, subs] of tree) {
+    const catKey = `c:${cat}`;
+    const catSum = sums([...subs.values()].flat());
+    rows.push(h("tr", { class: "lvl0" }, h("td", { class: "label" }, toggle(catKey), cat), cell(catSum.estimate), cell(catSum.actual)));
+    if (collapsed.has(catKey)) continue;
+    for (const [sub, items] of subs) {
+      const subKey = `s:${cat}\u0000${sub}`;
+      const subSum = sums(items);
+      rows.push(h("tr", { class: "lvl1" }, h("td", { class: "label" }, toggle(subKey), sub), cell(subSum.estimate), cell(subSum.actual)));
+      if (collapsed.has(subKey)) continue;
+      for (const it of items) {
+        rows.push(h("tr", { class: "lvl2", ...(canSee(me, "expenses") ? { onclick: () => (location.href = `/admin/expenses.html#${it.id}`) } : {}) },
+          h("td", { class: "label" }, it.item), cell(it.estimate), cell(it.actual)));
+      }
+    }
+  }
+  if (!rows.length) rows.push(h("tr", {}, h("td", { colspan: 3, class: "muted" }, "No expenses yet.")));
+  document.getElementById("pivotBody").replaceChildren(...rows);
+  const all = sums(data.items.filter((i) => !(i.status === "cancelled" && !i.actual)));
+  document.getElementById("pivotFoot").replaceChildren(h("tr", {}, h("td", {}, "Total"), cell(all.estimate), cell(all.actual)));
+}
+
+document.getElementById("expandAll").addEventListener("click", () => { collapsed.clear(); renderPivot(); });
+document.getElementById("collapseAll").addEventListener("click", () => {
+  for (const cat of buildTree(data.items).keys()) collapsed.add(`c:${cat}`);
+  renderPivot();
+});
+
+const me = await initPage("budget.html");
+data = await api("/api/admin/summary");
+render();
+</script>
+</body>
+</html>

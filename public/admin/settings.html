@@ -24,14 +24,20 @@
   #users .tag { font-size: 11.5px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; margin: 0 4px 4px 0; display: inline-block; }
   #users .tag.admin { color: var(--accent); border-color: var(--accent); }
   .pages { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
-  h3.part { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 14px 0 8px; }
+  h3.part { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 8px; }
+  .looks { display: flex; flex-wrap: wrap; gap: 12px; }
+  .looks label { flex: 1 1 180px; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 2px solid var(--border); border-radius: 14px; cursor: pointer; }
+  .looks label:has(input:checked) { border-color: var(--accent); }
+  .looks .swatch { height: 64px; border-radius: 10px; background: repeating-linear-gradient(135deg, #C9D6EC 0 10px, #F3F5F9 10px 20px); position: relative; }
+  .looks .swatch span { position: absolute; left: 10px; right: 10px; top: 12px; height: 40px; border-radius: 999px; box-shadow: 0 0 0 1px rgba(7, 33, 78, .14), 0 4px 12px rgba(7, 33, 78, .10); }
+  .looks small { font-size: 13px; color: var(--text-secondary); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
-  <h1>Settings</h1>
-  <p class="sub">Changes here re-price every expense that depends on them.</p>
+  <h1 id="title">Setup</h1>
+  <p class="sub" id="subtitle">Things you set once.</p>
 
   <form class="card" id="weddingForm">
     <h2>Wedding details</h2>
@@ -72,24 +78,18 @@
   </form>
 
   <form class="card" id="siteForm">
-    <h2>Website (copied from Zola)</h2>
-    <p class="desc">The home page is a copy of your Zola wedding website with Zola's branding taken off and an RSVP button at
-      the top. GitHub copies it once a day (Zola blocks Cloudflare's servers, so GitHub does the fetching); use
-      <b>Refresh from Zola</b> after you edit your Zola site to update it right away.</p>
+    <h2>Website color</h2>
+    <p class="desc">The RSVP button on the website, and the links and buttons in the wedding email design.</p>
     <div class="fields">
-      <label class="field" style="grid-column: span 2">Zola website address
-        <input name="zola_url" placeholder="https://www.zola.com/wedding/your-site"></label>
       <label class="field">RSVP button color (blank for the default, #A4727E)
         <div class="row" style="flex-wrap:nowrap"><input name="rsvp_button_color" placeholder="#A4727E" style="flex:1">
           <input type="color" id="rsvpColorPick" style="width:44px;padding:2px;height:36px"></div></label>
     </div>
     <div class="row">
-      <button type="submit">Save</button>
-      <button type="button" class="primary" id="refreshSite">Refresh from Zola</button>
+      <button type="submit" class="primary">Save</button>
       <a class="btn" href="/" target="_blank" rel="noopener">Open the website ↗</a>
     </div>
     <p class="msg" id="siteMsg"></p>
-    <div id="siteStatus" class="desc" style="margin-top:12px"></div>
   </form>
 
   <div class="card" id="guideCard">
@@ -101,18 +101,6 @@
       <button type="button" id="guideToggle"></button>
     </div>
     <p class="msg" id="guideMsg"></p>
-  </div>
-
-  <div class="card">
-    <h2>Expense form link</h2>
-    <p class="desc">Add expenses, payments and receipts from your phone. It uses the same Google sign-in as the control panel,
-      so only the two of you can use it, and it knows which of you is filling it in.</p>
-    <code class="url" id="formUrl">…</code>
-    <div class="row">
-      <button id="copyLink">Copy</button>
-      <a class="btn" id="openLink" target="_blank" rel="noopener">Open</a>
-    </div>
-    <p class="msg" id="linkMsg"></p>
   </div>
 
   <div class="card" id="gmail">
@@ -157,12 +145,43 @@
       </table>
     </div>
   </div>
+  <div class="card" id="appearance">
+    <h2>Appearance</h2>
+    <p class="desc">How see-through the sidebar, toolbar and menus are, on this device.</p>
+    <div class="looks" id="looks"></div>
+  </div>
 </div>
 
 <script type="module">
-import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog } from "/admin/admin.js";
+import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog, APPEARANCES, setAppearance } from "/admin/admin.js";
+
+// This page is three tabs in the control panel: Setup (the default), Money's Budget
+// settings, and Website's Things to Do. ?part= picks one; a link to a card
+// (#drive, #guest-count) opens the part that holds it.
+const PARTS = {
+  setup: { title: "Setup", sub: "Things you set once. Money, guests and the website have their own areas.", cards: ["weddingForm", "siteForm", "gmail", "drive", "importForm", "users", "appearance"] },
+  budget: { title: "Budget settings", sub: "Changes here re-price every expense that depends on them.", cards: ["budgetForm", "guest-count", "calcForm"] },
+  guide: { title: "Things to Do", sub: "Your guide to the city, on the website.", cards: ["guideCard"] },
+};
+const hashPart = Object.keys(PARTS).find((k) => PARTS[k].cards.includes(location.hash.slice(1)));
+const askedPart = new URLSearchParams(location.search).get("part");
+const part = PARTS[askedPart] ? askedPart : hashPart || "setup";
+if (part !== "setup" && askedPart !== part) history.replaceState(null, "", `?part=${part}${location.hash}`);
+for (const [key, p] of Object.entries(PARTS)) for (const id of p.cards) document.getElementById(id).hidden = key !== part;
+document.getElementById("title").textContent = PARTS[part].title;
+document.getElementById("subtitle").textContent = PARTS[part].sub;
+document.title = `${PARTS[part].title} — Wedding planner`;
 
 const me = await initPage("settings.html");
+
+const look = localStorage.getItem("glass") || "glass";
+document.getElementById("looks").replaceChildren(...APPEARANCES.map(([value, label, note]) => {
+  const radio = h("input", { type: "radio", name: "look", value, checked: value === look });
+  radio.addEventListener("change", () => setAppearance(value));
+  const alpha = { glass: ".55", tinted: ".94", solid: "1" }[value];
+  return h("label", {}, h("span", { class: "swatch" }, h("span", { style: `background:rgba(255,255,255,${alpha})` })),
+    h("span", { class: "row", style: "gap:8px" }, radio, h("b", {}, label)), h("small", {}, note));
+}));
 let state = await api("/api/admin/settings");
 
 const DRINK_LABELS = {
@@ -190,7 +209,7 @@ function fill(only = null) {
     field("Wedding date", "wedding_date", { type: "date", value: s.wedding_date }),
     field("Venue", "venue", { value: s.venue }),
     field("Contact email (the Contact us link at the bottom of the website and RSVP page)", "contact_email", { type: "email", value: s.contact_email, placeholder: "Leave blank for no link" }),
-    field("Registry link (the See our registry button after a guest asks for a post-wedding call)", "registry_url", { type: "url", value: s.registry_url, placeholder: "Blank uses your Zola registry page" }),
+    field("Registry link (the See our registry button after a guest asks for a post-wedding call)", "registry_url", { type: "url", value: s.registry_url, placeholder: "Blank uses your registry page once it's shown" }),
   );
   if (draw("budgetForm")) document.getElementById("budgetFields").replaceChildren(
     field("Sales tax %", "tax_percent", { type: "number", step: "any", value: Math.round(s.tax_rate * 10000) / 100 }),
@@ -313,17 +332,6 @@ document.getElementById("calcForm").addEventListener("submit", (ev) => {
 });
 
 /* ------------------------------------------------------------ form link -- */
-async function showLink() {
-  const { url } = await api("/api/admin/form-link");
-  document.getElementById("formUrl").textContent = url;
-  document.getElementById("openLink").href = url;
-}
-document.getElementById("copyLink").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("formUrl").textContent).catch(() => {});
-  setMsg(document.getElementById("linkMsg"), "Copied.", "ok");
-});
-
-/* ---------------------------------------------------------------- Drive -- */
 const driveMsg = document.getElementById("driveMsg");
 async function renderDrive() {
   const s = await api("/api/admin/drive/status");
@@ -411,76 +419,21 @@ async function openPicker(body) {
 /* -------------------------------------------------------------- website -- */
 const siteForm = document.getElementById("siteForm");
 const siteMsg = document.getElementById("siteMsg");
-async function renderSite() {
-  const { zola_url, status, pages, via_github } = await api("/api/admin/site/status");
-  siteForm.elements.zola_url.value = state.settings.zola_url || zola_url || "";
+function renderSite() {
   siteForm.elements.rsvp_button_color.value = state.settings.rsvp_button_color || "";
   document.getElementById("rsvpColorPick").value = state.settings.rsvp_button_color || "#a4727e";
-  const when = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
-  const box = document.getElementById("siteStatus");
-  if (!status) {
-    box.replaceChildren(h("p", { style: "margin:0" }, "Not copied yet. Click Refresh from Zola to make the first copy. Until then the home page shows the RSVP page."));
-    return;
-  }
-  const failedLast = status.error && (!status.changed_at || status.error_at >= status.checked_at);
-  // GitHub turns off a public repo's scheduled runs after 60 days with no activity
-  // (GitHub's docs say so; not checked here), so a copy days old is worth a look.
-  const stale = status.checked_at && Date.now() - new Date(status.checked_at).getTime() > 2 * 86400000;
-  box.replaceChildren(
-    stale ? h("p", { class: "msg err", style: "margin:0 0 6px" }, "The daily copy hasn't run in over two days. On GitHub, open Actions, then Refresh website from Zola; if it says the workflow is disabled, click Enable workflow.") : "",
-    h("p", { style: "margin:0 0 6px" }, `Last checked ${when(status.checked_at)}${status.source === "github" ? " by GitHub" : ""} · last changed ${when(status.changed_at)}`),
-    via_github ? "" : h("p", { class: "muted", style: "margin:0 0 6px" }, "The button fetches from Cloudflare until PANEL_GITHUB_TOKEN is set up (SETUP.md), and Zola blocks that. The daily GitHub copy still runs."),
-    failedLast ? h("p", { class: "msg err", style: "margin:0 0 6px" }, `The last check failed: ${status.error} The previous copy is still up.`) : "",
-    ...(status.warnings || []).map((w) => h("p", { class: "msg err", style: "margin:0 0 6px" }, w)),
-    pages.length
-      ? h("div", { class: "row", style: "gap:8px" }, "Pages:", ...pages.map((p) => h("a", { class: "pill", href: p.path, target: "_blank", rel: "noopener" }, p.path === "/" ? "Home" : p.path)))
-      : "",
-  );
 }
 document.getElementById("rsvpColorPick").addEventListener("input", (ev) => { siteForm.elements.rsvp_button_color.value = ev.target.value; });
-let watching = null;
-async function refreshSite() {
-  clearInterval(watching);
-  setMsg(siteMsg, "Copying your Zola website…");
-  try {
-    const r = await api("/api/admin/site/refresh", { method: "POST" });
-    if (!r.requested) {
-      setMsg(siteMsg, r.status.changed ? "Updated: the website now matches Zola." : "Checked: nothing has changed on Zola since the last copy.", "ok");
-      return renderSite();
-    }
-    // GitHub does the fetching; watch for its result (usually a minute or two).
-    const asked = r.status.requested_at;
-    setMsg(siteMsg, "Asked GitHub to copy your Zola site. This usually takes a minute or two; this page updates when it's done.");
-    const started = Date.now();
-    watching = setInterval(async () => {
-      const { status } = await api("/api/admin/site/status");
-      if (status?.checked_at && status.checked_at > asked) {
-        clearInterval(watching);
-        if (status.error && status.error_at >= status.checked_at) setMsg(siteMsg, status.error, "err");
-        else setMsg(siteMsg, status.changed ? "Updated: the website now matches Zola." : "Checked: nothing has changed on Zola since the last copy.", "ok");
-        renderSite();
-      } else if (Date.now() - started > 5 * 60 * 1000) {
-        clearInterval(watching);
-        setMsg(siteMsg, "GitHub hasn't reported back after 5 minutes. Check the \"Refresh website from Zola\" run in the repo's Actions tab.", "err");
-      }
-    }, 10000);
-  } catch (error) {
-    setMsg(siteMsg, error.message, "err");
-  }
-  renderSite();
-}
 siteForm.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const v = formValues(siteForm);
   try {
-    state = { ...state, ...(await api("/api/admin/settings", { method: "PUT", body: { zola_url: v.zola_url, rsvp_button_color: v.rsvp_button_color } })) };
-    // The address is baked into the copy, so re-copy now (the color applies as pages are served).
-    await refreshSite();
+    state = { ...state, ...(await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: v.rsvp_button_color } })) };
+    setMsg(siteMsg, "Saved.", "ok");
   } catch (error) {
     setMsg(siteMsg, error.message, "err");
   }
 });
-document.getElementById("refreshSite").addEventListener("click", refreshSite);
 
 /* --------------------------------------------------------------- import -- */
 document.getElementById("importForm").addEventListener("submit", async (ev) => {
@@ -513,7 +466,6 @@ fill();
 // The cards above fill in after the page loads, so a link to a card (the dashboard's
 // "Change in Settings") lands on it again once they have.
 if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-showLink();
 renderDrive();
 renderSite();
 

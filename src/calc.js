@@ -95,8 +95,6 @@ export const DEFAULT_SETTINGS = {
   rsvp_open: true,
   // The Things to Do page (src/guide.js) stays hidden until this is on.
   things_to_do_published: false,
-  // Whether guests get the coded website (src/website.js) instead of the Zola copy.
-  web_live: false,
   rsvp_intro: "",
   tax_rate: 0.07,
   guest_basis: "weighted",
@@ -118,14 +116,12 @@ export const DEFAULT_SETTINGS = {
   payers: ["Patrick", "Kaitlyn", "Joint", "Family"],
   payment_methods: ["Credit card", "Check", "Cash", "Venmo", "Zelle", "Bank transfer"],
   budget_target: null,
-  // The Zola wedding website copied onto the home page ("" falls back to ZOLA_URL in
-  // wrangler.jsonc), and the RSVP button's color there ("" picks one from the theme).
-  zola_url: "",
+  // The RSVP button's color on the website and in emails ("" uses RSVP_COLOR).
   rsvp_button_color: "",
-  // The "Contact us" link in the footer of the website copy and the RSVP page.
+  // The "Contact us" link in the footer of the website and the RSVP page.
   contact_email: "patricko.indy@gmail.com",
   // The "See our registry" button after a guest asks for a call (public/call). Blank
-  // uses the Zola site's registry page; with no Zola site either, the button is hidden.
+  // uses our registry page once it's shown; otherwise the button is hidden.
   registry_url: "",
   // Communications (src/comms.js): scheduled sends and calendar times use this zone.
   time_zone: "America/Indiana/Indianapolis",

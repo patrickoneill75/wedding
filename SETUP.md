@@ -76,8 +76,6 @@ needed.
    | `GOOGLE_CLIENT_ID` | from section 3 |
    | `GOOGLE_CLIENT_SECRET` | from section 3 |
    | `ADMIN_EMAILS` | both of your Google addresses, comma-separated, e.g. `you@gmail.com, partner@gmail.com` |
-   | `ZOLA_INGEST_SECRET` | a long random string you make up (a password manager's generator is fine) |
-   | `PANEL_GITHUB_TOKEN` | optional, for the **Refresh from Zola** button: see below |
    | `ANTHROPIC_API_KEY` | optional, for the expense form's conversation with Claude: see below |
 
 4. **Run the workflow:** repo → **Actions → Set Cloudflare secrets → Run workflow**. Each
@@ -103,18 +101,8 @@ reports whether each secret is set, never its value.
 5. **The expense form** is `https://www.patrickandkaitlyn.com/submit`: save it on both of your
    phones. It asks for the same Google sign-in as the control panel the first time, and
    picks whichever of you is signed in.
-6. **The website.** Zola refuses requests from Cloudflare's servers, so GitHub copies your
-   Zola site instead (the **Refresh website from Zola** workflow, daily). Make the first
-   copy: repo → **Actions → Refresh website from Zola → Run workflow**. The home page
-   becomes your Zola site, without Zola's branding and with an RSVP button at the top.
-   Settings → **Website (copied from Zola)** shows when it last checked and changed.
-
-   For the **Refresh from Zola** button in Settings to start that workflow, make a GitHub
-   token: GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained
-   tokens → Generate new token**. Repository access: **Only select repositories →
-   wedding**. Permissions: **Actions: Read and write**. Save it as the repository secret
-   `PANEL_GITHUB_TOKEN` and run **Set Cloudflare secrets** again. Without it, the daily
-   copy still runs; only the button can't start it.
+6. **The website.** It's coded in this repo (`src/website.js`, words in
+   `src/website_content.js`) and goes live with each deploy. Nothing to set up.
 
 7. **The expense form's conversation.** The expense form link opens a chat: describe an
    expense or add a receipt photo, and Claude works out where it goes ("there's already
@@ -274,13 +262,6 @@ npm test                # the test suite (Node 22.5+)
   you picked isn't in `ADMIN_EMAILS` or on the Users page. Check the spelling, then redeploy or wait a minute after editing secrets.
 - **Drive sync says "token refresh failed"**: the app is probably still in Testing mode
   (step 3). Publish it, then disconnect and reconnect Drive in Settings.
-- **Settings says the Zola refresh failed**: the last good copy stays up. Open the latest
-  **Refresh website from Zola** run in the Actions tab for the details. A 401 there means
-  `ZOLA_INGEST_SECRET` differs between GitHub and the Worker: re-run **Set Cloudflare
-  secrets**.
-- **Settings says the daily copy hasn't run in over two days**: GitHub turns off a public
-  repo's scheduled workflows after 60 days with no commits (per GitHub's docs). Open
-  **Actions → Refresh website from Zola** and click **Enable workflow** if it's offered.
 - **`redirect_uri_mismatch` from Google**: the redirect URI in step 3 must match
   `YOUR_URL/api/auth/callback` exactly, including `https://` and with no trailing slash.
 - **Secrets set but `config-check` says false**: check that the **Set Cloudflare secrets**

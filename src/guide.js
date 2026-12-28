@@ -3,23 +3,14 @@
  *
  * It stays hidden until Settings publishes it (settings.things_to_do_published). While
  * it's hidden, guests get a 404 and a signed-in admin gets a preview with a banner.
- * Once it's published, the site's menu gets a link to it (addGuideLink, src/site.js).
- *
- * The page sits inside the website itself: the shell saved with each copy of the Zola
- * site (an inner page's header and menu, SHELL_PATH) with our content where the marker
- * is, dressed like any copied page (RSVP pill, phone menu, footer). Before the first copy
- * that saves a shell, it stands alone in the site's colors with a link back home.
+ * Once it's published, the website's menu links to it. src/website.js serves it, with
+ * the site's header, menu and footer around it.
  *
  * The copy is below: in each line, [Name](key) links the name to that place on Google
  * Maps (PLACES); `short` is a section's name in the row of links at the top.
  */
 
-import { currentUser } from "./auth.js";
-import { first } from "./db.js";
-import { loadSettings } from "./store.js";
-import { dressPage, GUIDE_MARK, RSVP_COLOR, SHELL_PATH, siteFooter, themeColors, themeFont, THINGS_TO_DO } from "./site.js";
-
-const GUIDE_TITLE = THINGS_TO_DO.label;
+const GUIDE_TITLE = "Things to Do";
 const SUBTITLE = "Kaitlyn and Patrick's guide to Indy";
 const CITY = "Indianapolis";
 
@@ -43,12 +34,8 @@ const longDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))
   ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
   : "");
 
-// Every rule is under .wm-guide, so nothing here restyles the website around it. Colors
-// and the heading font come from the site (--wm-text, --wm-font, set by the copy). The
-// script keeps the section links clear of our top bar and gives them the page's
-// background, and closes the gap under the site's menu: the shell keeps its header's
-// containers, whose padding and heights were made for the page that was cut away, so the
-// guide is pulled up to GAP below the lowest thing the header actually shows.
+// Every rule is under .wm-guide, so nothing here restyles the website around it. The
+// website sets the colors and heading font (--wm-text, --wm-font; src/website.js).
 export const GUIDE_CSS = `
 html{scroll-behavior:smooth;scroll-padding-top:calc(var(--wm-bar,0px) + 64px)}
 .wm-guide{max-width:680px;margin:0 auto;padding:8px 16px 40px;color:var(--wm-text,#3d3833);font:16.5px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left}
@@ -109,93 +96,11 @@ export function guideBody({ weddingDate = "", preview = false }) {
       + (s.intro || []).map((p) => `<p class="lead">${guideLine(p)}</p>`).join("")
       + groups + `</section>`;
   }).join("");
-  return (preview ? `<div class="preview"><b>Preview.</b> Guests can't see this page yet. Publish it in the control panel: Settings, Things to Do page.</div>` : "")
+  return (preview ? `<div class="preview"><b>Preview.</b> Guests can't see this page yet. Publish it in the control panel: Website, Things to Do.</div>` : "")
     + `<header class="g-head" id="top"><div class="eyebrow">${escapeHtml(when)}</div><h1>${escapeHtml(GUIDE_TITLE)}</h1>`
     + `<p class="sub">${escapeHtml(SUBTITLE)}</p><p class="tip">Tap any name to open it in Google Maps.</p></header>`
     + `<nav class="jump" aria-label="Sections">${jump}</nav>${sections}`
     + `<a class="top" href="#top">↑ Back to the top</a>`;
-}
-
-/** The page inside the website's shell (from the copy), dressed like any copied page. */
-export function guideInShell(shell, s, { preview = false } = {}) {
-  const accent = /^#[0-9a-f]{6}$/i.test(s.rsvp_button_color) ? s.rsvp_button_color : RSVP_COLOR;
-  let html = shell;
-  // Shells saved before the bar remembered its page: our phone menu still marks that page
-  // as current, so the page script can calm its item in the site's menu.
-  if (!/<div class="wm-rsvp-bar"[^>]*data-wm-shell=/.test(html)) {
-    const page = /<nav id="wm-menu"[^>]*>[\s\S]*?<a href="(\/[a-z0-9-]*)" aria-current="page"/.exec(html)?.[1];
-    if (page) html = html.replace('<div class="wm-rsvp-bar"', `<div class="wm-rsvp-bar" data-wm-shell="${page}"`);
-  }
-  html = html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(GUIDE_TITLE)}${s.couple_names ? ` · ${escapeHtml(s.couple_names)}` : ""}</title>`)
-    // The shell came from another page: nothing in it is the current page.
-    .replace(/\saria-current="page"/g, "");
-  const head = html.indexOf("</head>");
-  const css = `<style data-wm="guide">:root{--wm-accent:${accent}}${GUIDE_CSS}</style>`;
-  if (head !== -1) html = html.slice(0, head) + css + html.slice(head);
-  html = html.replace(GUIDE_MARK, () => `<main class="wm-guide">${guideBody({ weddingDate: s.wedding_date, preview })}</main><script>${GUIDE_SCRIPT}</script>`);
-  return dressPage(html, s, { guide: true });
-}
-
-/**
- * The page on its own, before any copy of the site has saved a shell: the site's colors
- * and fonts (`theme`, from the stored home page), with a link back home.
- */
-export function renderGuide({ theme, coupleNames = "", contactEmail = "", weddingDate = "", preview = false }) {
-  const font = theme.font ? `'${theme.font.replace(/'/g, "")}', ` : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<link rel="icon" href="/favicon.svg">
-<title>${escapeHtml(GUIDE_TITLE)}${coupleNames ? ` · ${escapeHtml(coupleNames)}` : ""}</title>
-${theme.fontCss ? `<style>${theme.fontCss}</style>` : ""}
-<style>:root{--wm-text:${theme.text};--wm-font:${font}Georgia,serif;--wm-accent:${theme.accent};--wm-bg:${theme.background}}
-body{margin:0;background:${theme.background}}
-.home{display:block;max-width:680px;margin:0 auto;padding:28px 16px 0;color:${theme.text};opacity:.75;font:14px system-ui,sans-serif;text-decoration:none}
-${GUIDE_CSS}</style></head><body>
-<a class="home" href="/">← Our wedding website</a>
-<main class="wm-guide">${guideBody({ weddingDate, preview })}</main>
-${siteFooter({ coupleNames, contactEmail })}</body></html>`;
-}
-
-/**
- * GET /things-to-do. Hidden: a 404 for guests, a preview for a signed-in admin. Inside
- * the website's shell once a copy has saved one; on its own before that.
- */
-export async function serveGuide(env, request) {
-  const s = await loadSettings(env);
-  const published = Boolean(s.things_to_do_published);
-  const preview = !published && (await currentUser(request, env))?.role === "admin";
-  if (!published && !preview) {
-    return new Response(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>`
-      + `<p style="font:16px system-ui,sans-serif;text-align:center;margin:80px 16px">This page isn't here. <a href="/">Go to our wedding website</a>.</p>`,
-    { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-  }
-  const shell = (await first(env, "SELECT html FROM site_pages WHERE path = ?", SHELL_PATH))?.html || "";
-  let html;
-  if (shell.includes(GUIDE_MARK)) {
-    html = guideInShell(shell, s, { preview });
-  } else {
-    const home = (await first(env, "SELECT html FROM site_pages WHERE path = '/'"))?.html || "";
-    const colors = home ? themeColors(home) : { text: "#3d3833", background: "#fbf8f3" };
-    const fontCss = home.match(/<style data-wm="fonts">([\s\S]*?)<\/style>/)?.[1] || "";
-    const accent = /^#[0-9a-f]{6}$/i.test(s.rsvp_button_color) ? s.rsvp_button_color : RSVP_COLOR;
-    html = renderGuide({
-      theme: { ...colors, font: home ? themeFont(home) : null, fontCss, accent },
-      coupleNames: s.couple_names,
-      contactEmail: s.contact_email,
-      weddingDate: s.wedding_date,
-      preview,
-    });
-  }
-  return new Response(request.method.toUpperCase() === "HEAD" ? null : html, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      // An admin's preview is never cached; the published page is, like the site's pages.
-      "cache-control": published ? "public, max-age=300" : "private, no-store",
-      "x-robots-tag": "noindex",
-    },
-  });
 }
 
 /* ------------------------------------------------------------------- the copy ---- */

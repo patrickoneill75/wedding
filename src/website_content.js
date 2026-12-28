@@ -1,7 +1,6 @@
 /**
- * The words and pictures of the coded website (src/website.js), as on the Zola site
- * (zola.com/wedding/patrickandkaitlyn2027). To change the site, change this file. The
- * gallery's photos are in public/_site/gallery/, square, 1000 px.
+ * The words and pictures of the website (src/website.js). To change the site, change
+ * this file. The gallery's photos are in public/_site/gallery/, square, 1000 px.
  */
 
 export const SITE = {

@@ -1682,341 +1682,73 @@ test("login.html only follows a ?next= path on this site", () => {
   for (const ok of ["/submit", "/admin/index.html", "/submit/form.html#x"]) assert.ok(rule.test(ok), ok);
 });
 
-// Bug guard: /dayof was added to public/ but not to the reserved paths, so a Zola page
-// with that slug would have replaced the coordinator's view.
-test("every top-level folder and file in public/ is reserved from the copied website", () => {
+// Bug guard: /dayof was added to public/ but not to the reserved paths, so a website
+// page with that name would have replaced the coordinator's view.
+test("every top-level folder and file in public/ is reserved from the website", () => {
   for (const name of fs.readdirSync(path.join(ROOT, "public"))) assert.ok(RESERVED.has(name), `${name} is not in RESERVED`);
 });
 
-/* --------------------------------------------------------------- website copy -- */
+/* ------------------------------------------------------------------- website -- */
 
-import { cleanPage, fontFacesFor, PAGE_SCRIPT, parseHtml, RESERVED, serialize } from "../src/site.js";
-
-const SLUG = "testcouple2030";
-// A made-up page shaped like Zola's server-rendered wedding site.
-function zolaPage({ heading = "Welcome", extra = "", footer = true } = {}) {
-  const data = { props: { pageProps: { pageData: { travel: { travels: [
-    { name: "Grand Test Hotel", url: "https://grandtest.example/rooms", address_1: "1 Main St" },
-  ] } } } } };
-  return `<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8"/><title>Sam &amp; Alex&#x27;s Wedding Website</title>
-<link rel="icon" href="https://cdn.zola.example/favicon.ico"/><link rel="preload" href="/x.js" as="script"/>
-<link rel="stylesheet" href="https://d1tntvpcrzvon2.cloudfront.net/app.css"/>
-<meta name="twitter:site" content="@zola"/><script>window.track=1</script></head>
-<body><div id="__next"><div class="unified-nav hidden__x"><span>Loading</span></div>
-<div style="background-color:#F5EFE8"><h2><a href="/wedding/${SLUG}">Sam &amp; Alex</a></h2>
-<ul style="color:#89645C"><li><a href="/wedding/${SLUG}">Home</a></li><li><a href="/wedding/${SLUG}/travel">Travel</a></li>
-<li><a href="/wedding/${SLUG}/registry">Registry</a></li><li><a href="/wedding/${SLUG}/rsvp">RSVP</a></li></ul>
-<h1 style="font-family:&#x27;Libre Baskerville&#x27;;color:#89645C">${heading}</h1>
-<div data-testid="WeddingCountdown"><span><span>10 days</span><span>10 d</span></span><span><span>2 hours</span><span>2 h</span></span><span><span>0 minutes</span><span>0 min</span></span><span><span>5 seconds</span><span>5 s</span></span></div>
-<div class="card"><h3>Grand Test Hotel</h3><address>1 Main St<br/>Testville</address><div><button class="css-btn" style="color:#fff">View</button></div></div>
-<div class="card"><h3>Mystery Place</h3><address>9 Elm Rd<br/>Testville</address><div><button>View</button></div></div>
-<img src="//images.zola.com/abc?w=100"/><a href="/terms">Terms</a>${extra}</div>
-${footer ? `<div class="css-wrap"><div class="css-foot"><div><svg><path d="M0 0"></path></svg></div><span>For all the days along the way</span>
-<div><a href="/">About Zola</a><a href="mailto:support@zola.com">support@zola.com</a></div><div><span>© <!-- -->2030<!-- --> Zola, Inc. All rights reserved. </span></div></div></div>` : ""}
-</div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script><script src="/app.js"></script></body></html>`;
-}
-
-test("the HTML parser round-trips a page byte for byte", () => {
-  const src = zolaPage();
-  assert.equal(serialize(parseHtml(src)), src.replace(/<(meta|link|img|br)([^>]*?)\/?>/g, "<$1$2/>"));
-});
-
-test("cleaning a Zola page strips Zola's app, branding and footer, and adds the RSVP pill", () => {
-  const out = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(["travel"]), fetchedAt: 1_000_000, currentPath: "/" });
-  const html = out.html;
-  assert.deepEqual(out.warnings, []);
-  assert.equal(out.title, "Sam & Alex's Wedding Website");
-  assert.ok(!/window\.track|__NEXT_DATA__|app\.js/.test(html), "no Zola scripts or page data");
-  assert.ok(!html.includes("unified-nav"), "Zola's account bar is gone");
-  assert.ok(!/For all the days|About Zola|Zola, Inc|css-wrap/.test(html), "the footer and its now-empty wrapper are gone");
-  assert.ok(!/twitter:site|rel="preload"|cdn\.zola\.example\/favicon/.test(html));
-  assert.ok(html.includes('<a class="wm-rsvp" href="/rsvp/">RSVP</a>'));
-  assert.ok(html.indexOf("wm-rsvp-bar") < html.indexOf("Sam &amp; Alex</a>"), "the RSVP bar comes first");
-  assert.ok(html.includes("app.css"), "Zola's stylesheet stays");
-  assert.ok(html.includes("//images.zola.com/abc"), "images stay on Zola's CDN");
-});
-
-test("the copy's links point at its own pages, our RSVP page, and Zola for anything else", () => {
-  const html = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(["travel"]), currentPath: "/" }).html;
-  assert.ok(html.includes('<a href="/" data-wm-nav="menu">Home</a>'));
-  assert.ok(html.includes('<a href="/travel" data-wm-nav="menu">Travel</a>'));
-  assert.ok(html.includes(`href="https://www.zola.com/wedding/${SLUG}/registry"`), "the registry stays on Zola, where gifts work");
-  assert.ok(html.includes('<a href="/rsvp/">RSVP</a>'), "Zola's RSVP page becomes ours");
-  assert.ok(html.includes('href="https://www.zola.com/terms"'), "other relative links go to Zola, not to us");
-  // Our phone menu names "/" by its menu label, not the site title that also links home.
-  const menu = /<nav id="wm-menu"[^>]*>(.*?)<\/nav>/.exec(html)[1];
-  assert.ok(menu.startsWith('<a href="/" aria-current="page">Home</a>'), menu);
-});
-
-// Bug guards: the phone menu left out Registry (it stays on Zola), so phone guests
-// couldn't reach it; menu labels were written back unescaped; the phone menu button
-// never showed while the site title linked home; and the desktop pill sat on Registry.
-test("the phone menu includes Registry, labels stay text, and the page script measures only the menu row", () => {
-  const page = zolaPage().replace(">Travel</a>", ">Travel &amp;lt;b&amp;gt;</a>");
-  const html = cleanPage(page, { slug: SLUG, pages: new Set(["travel"]), currentPath: "/" }).html;
-  const menu = /<nav id="wm-menu"[^>]*>(.*?)<\/nav>/.exec(html)[1];
-  assert.ok(menu.includes(`<a href="https://www.zola.com/wedding/${SLUG}/registry" target="_blank" rel="noopener">Registry</a>`), menu);
-  assert.ok(!menu.includes("RSVP"), "the pill already covers RSVP");
-  assert.ok(menu.includes("Travel &amp;lt;b&amp;gt;") || menu.includes("Travel &lt;b&gt;"), menu);
-  assert.ok(!/<b>/.test(menu), "escaped text never becomes a tag");
-  assert.ok(html.includes(`<a href="https://www.zola.com/wedding/${SLUG}/registry" data-wm-nav="menu">Registry</a>`), "Registry counts as part of the menu row");
-  assert.ok(PAGE_SCRIPT.includes(`'a[data-wm-nav="menu"]'`), "the phone check looks at the menu links when there are any");
-  assert.ok(/box\.querySelectorAll\("a"\)/.test(PAGE_SCRIPT), "the pill clears every link in the row");
-});
-
-test('"View" buttons become links: the place\'s website by name, else its address on a map', () => {
-  const html = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(), currentPath: "/" }).html;
-  assert.ok(/<a class="css-btn" href="https:\/\/grandtest\.example\/rooms" target="_blank"[^>]*>View<\/a>/.test(html));
-  assert.ok(html.includes("https://www.google.com/maps/search/?api=1&amp;query=9%20Elm%20Rd%2C%20Testville")
-    || html.includes("https://www.google.com/maps/search/?api=1&query=9%20Elm%20Rd%2C%20Testville"));
-  assert.ok(!/<button[^>]*>View<\/button>/.test(html));
-});
-
-test("the countdown keeps ticking: its end time is worked out from what Zola showed", () => {
-  const out = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(), fetchedAt: 1_000_000, currentPath: "/" });
-  const seconds = 10 * 86400 + 2 * 3600 + 5;
-  assert.ok(out.html.includes(`data-wm-target="${1_000_000 + seconds * 1000}"`));
-  const later = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(), fetchedAt: 9_999_999, currentPath: "/" });
-  assert.equal(out.hashSource, later.hashSource, "the countdown alone never counts as a change");
-});
-
-test("a page whose footer can't be found is still copied, with a warning", () => {
-  const out = cleanPage(zolaPage({ footer: false, extra: "<p>Powered by Zola</p>" }), { slug: SLUG, pages: new Set(), currentPath: "/" });
-  assert.ok(out.warnings.some((w) => /footer/.test(w)));
-  assert.ok(out.warnings.some((w) => /"Zola" still appears 1 time/.test(w)));
-});
-
-test("a pill color set in Settings wins", () => {
-  const html = cleanPage(zolaPage(), { slug: SLUG, pages: new Set(), rsvpColor: "#123456", currentPath: "/" }).html;
-  assert.ok(html.includes("background:#123456"), "a color set in Settings wins");
-});
-
-test("only the fonts the page uses are inlined, pointed at our font route", () => {
-  const css = `@font-face{font-family:'Libre Baskerville';src:url('https://d1tntvpcrzvon2.cloudfront.net/static-assets/fonts/LB.ttf')}
-@font-face{font-family:'Unused Font';src:url('https://d1tntvpcrzvon2.cloudfront.net/static-assets/fonts/U.ttf')}`;
-  const faces = fontFacesFor(css, zolaPage());
-  assert.ok(faces.includes("url('/_site/fonts/LB.ttf')"));
-  assert.ok(!faces.includes("Unused"));
-});
-
-function zolaFetch(pages, calls = []) {
-  return (url) => {
-    calls.push(url);
-    if (url.endsWith("fonts.css")) return new Response("@font-face{font-family:'Libre Baskerville';src:url('x')}");
-    const key = url.replace(`https://www.zola.com/wedding/${SLUG}`, "") || "/";
-    if (pages[key] === undefined) return new Response("nope", { status: 404 });
-    return new Response(pages[key], { headers: { "content-type": "text/html" } });
-  };
-}
-
-test("Refresh from Zola copies the home page and its own pages, but not the registry or RSVP", async () => {
-  const env = makeEnv({ ZOLA_URL: `https://www.zola.com/wedding/${SLUG}` });
-  const api = await adminClient(env);
-  const calls = [];
-  const r = await withFetch(zolaFetch({ "/": zolaPage(), "/travel": zolaPage({ heading: "Getting there" }) }, calls), () =>
-    api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.status.pages.map((p) => p.path), ["/", "/travel"]);
-  assert.ok(!calls.some((u) => /registry|\/rsvp/.test(u)), "registry and RSVP pages aren't fetched");
-  const home = await call(env, "/");
-  assert.equal(home.status, 200);
-  assert.ok(home.data.includes("wm-rsvp"));
-  const travel = await call(env, "/travel");
-  assert.ok(travel.data.includes("Getting there"));
-  assert.equal((await call(env, "/travel/")).status, 200, "a trailing slash finds the same page");
-  assert.equal(await (await call(env, "/registry")).data, "asset", "anything not copied falls through to the static files");
-});
-
-test("a refresh only marks the site changed when Zola's content changed", async () => {
-  const env = makeEnv({ ZOLA_URL: `https://www.zola.com/wedding/${SLUG}` });
-  const api = await adminClient(env);
-  const pages = { "/": zolaPage(), "/travel": zolaPage({ heading: "Getting there" }) };
-  const first = await withFetch(zolaFetch(pages), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(first.data.status.changed, true);
-  const same = await withFetch(zolaFetch(pages), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(same.data.status.changed, false, "nothing changed on Zola");
-  assert.equal(same.data.status.changed_at, first.data.status.changed_at);
-  pages["/travel"] = zolaPage({ heading: "New hotel block!" });
-  const edited = await withFetch(zolaFetch(pages), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(edited.data.status.changed, true);
-  assert.ok((await call(env, "/travel")).data.includes("New hotel block!"));
-  // Zola drops the travel page: so do we.
-  const noTravel = zolaPage().replace(`<li><a href="/wedding/${SLUG}/travel">Travel</a></li>`, "");
-  await withFetch(zolaFetch({ "/": noTravel }), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal((await call(env, "/travel")).data, "asset");
-});
-
-test("a failed refresh keeps the last good copy up and says why", async () => {
-  const env = makeEnv({ ZOLA_URL: `https://www.zola.com/wedding/${SLUG}` });
-  const api = await adminClient(env);
-  // The home page links to /travel, which 404s: one broken page doesn't sink the refresh.
-  const partial = await withFetch(zolaFetch({ "/": zolaPage() }), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(partial.status, 200, JSON.stringify(partial.data));
-  assert.ok(partial.data.status.warnings.some((w) => /^\/travel: couldn't fetch it/.test(w)));
-  const failed = await withFetch(() => new Response("blocked", { status: 403 }), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(failed.status, 400);
-  assert.match(failed.data.error, /403/);
-  assert.equal((await call(env, "/")).status, 200, "the previous copy is still served");
-  const status = (await api("/api/admin/site/status")).data.status;
-  assert.match(status.error, /403/);
-});
-
-test("with no copy yet, the home page is the RSVP page", async () => {
-  const env = makeEnv();
-  const r = await call(env, "/");
-  assert.equal(r.status, 302);
-  assert.match(r.headers.get("location"), /\/rsvp\/$/);
-  assert.equal((await call(env, "/rsvp/")).data, "asset", "/rsvp/ is the static RSVP page");
-});
-
-const INGEST = "s3cret-ingest-value";
-const siteEnv = (extra = {}) => makeEnv({ ZOLA_URL: `https://www.zola.com/wedding/${SLUG}`, ZOLA_INGEST_SECRET: INGEST, ...extra });
-const ingest = (env, payload, secret = INGEST) => call(env, "/api/site/ingest", {
-  method: "POST", body: payload, headers: secret ? { authorization: `Bearer ${secret}` } : {},
-});
-
-test("the GitHub Action's routes need the shared secret", async () => {
-  const env = siteEnv();
-  assert.equal((await call(env, "/api/site/config")).status, 401);
-  assert.equal((await call(env, "/api/site/config", { headers: { authorization: "Bearer nope" } })).status, 401);
-  const ok = await call(env, "/api/site/config", { headers: { authorization: `Bearer ${INGEST}` } });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.data.zola_url, `https://www.zola.com/wedding/${SLUG}`);
-  assert.equal((await ingest(env, { pages: [] }, "nope")).status, 401);
-  // Not set up at all: say so rather than accept anything.
-  assert.equal((await call(makeEnv(), "/api/site/config", { headers: { authorization: "Bearer " } })).status, 503);
-  // Bug guard: a copy the Worker refused never showed in Settings.
-  assert.equal((await ingest(env, { pages: [{ path: "/admin", html: "x" }] })).status, 400);
-  const status = (await (await adminClient(env))("/api/admin/site/status")).data.status;
-  assert.match(status.error, /GitHub's copy was refused/);
-});
-
-test("a site built on GitHub is stored and served, and resending it isn't a change", async () => {
-  const { buildSite } = await import("../src/site.js");
-  const env = siteEnv();
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith("/travel")) return zolaPage({ heading: "Getting there" });
-    if (url.endsWith(SLUG)) return zolaPage();
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  const first = await ingest(env, JSON.parse(JSON.stringify(built)));
-  assert.equal(first.status, 200, JSON.stringify(first.data));
-  assert.equal(first.data.status.source, "github");
-  assert.equal(first.data.status.changed, true);
-  assert.ok((await call(env, "/travel")).data.includes("Getting there"));
-  const again = await ingest(env, JSON.parse(JSON.stringify(built)));
-  assert.equal(again.data.status.changed, false);
-});
-
-// Bug: the published Things to Do page dropped the website's header and menu and had
-// only a "← Our wedding website" link; it now sits inside the site, framed by a shell
-// cut from an inner page's header and menu when the site is copied.
-test("things to do: sits inside the website's own header and menu, with nothing of the shell's page showing as current", async () => {
-  const { buildSite } = await import("../src/site.js");
-  const env = siteEnv();
-  const menuItem = (cls) => (page) => page.replace(`<li><a href="/wedding/${SLUG}/travel">`, `<li class="${cls}"><a class="${cls}" href="/wedding/${SLUG}/travel">`);
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith("/travel")) return menuItem("is-here")(zolaPage({ heading: "Getting there" }));
-    if (url.endsWith(SLUG)) return menuItem("plain")(zolaPage());
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  assert.ok(built.shell.includes("<!--wm-guide-->"));
-  // Travel still looks current in the shell (Zola marks it in ways we can't see); the bar
-  // says so, and on the page the script swaps it for a copy of a plain item.
-  assert.ok(built.shell.includes('<div class="wm-rsvp-bar" data-wm-shell="/travel">'), "the bar remembers the shell's page");
-  assert.ok(built.shell.includes("Sam &amp; Alex</a>"), "the header stays");
-  assert.ok(!built.shell.includes("Getting there") && !built.shell.includes("Grand Test Hotel"), "the page under the menu goes");
-  assert.equal((await ingest(env, JSON.parse(JSON.stringify(built)))).status, 200);
-  assert.equal((await call(env, "/_shell")).status === 200 && (await call(env, "/_shell")).data.includes("wm-guide"), false, "the shell isn't a page");
-
-  const api = await adminClient(env);
-  assert.equal((await call(env, "/things-to-do")).status, 404, "hidden from guests, shell or not");
-  const preview = (await api("/things-to-do")).data;
-  assert.ok(preview.includes("<b>Preview.</b>") && preview.includes('data-wm-nav="menu">Home</a>'), "an admin previews it inside the site");
-  await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true, couple_names: "Sam & Alex" } });
-  const page = (await call(env, "/things-to-do")).data;
-  assert.ok(page.includes('data-wm-nav="menu">Home</a>') && page.includes("Sam &amp; Alex</a>"), "the site's header and menu");
-  assert.ok(page.includes('<main class="wm-guide">') && page.includes("Commissary</a>"), "with the guide in it");
-  assert.ok(page.indexOf("Sam &amp; Alex</a>") < page.indexOf('<main class="wm-guide">'));
-  assert.ok(!page.includes("Our wedding website"), "no back link: the menu is right there");
-  assert.ok(page.includes('class="wm-rsvp-bar" data-wm-guide="/things-to-do" data-wm-guide-label="Things to Do" data-wm-shell="/travel"'), "the page script adds Things to Do to the menu, and knows which item to calm");
-  assert.ok(page.includes('<a href="/things-to-do" aria-current="page">Things to Do</a></nav>'), "the phone menu marks this page");
-  assert.ok(!/<a [^>]*href="\/travel"[^>]*aria-current/.test(page), "and not the shell's page");
-  assert.match(page, /<title>Things to Do · Sam &#38; Alex<\/title>/);
-  assert.ok(page.includes('<footer class="wm-footer">') && page.includes("wm-in-nav"), "our footer and page script, as on every page");
-  assert.ok(!page.includes("<!--wm-guide-->"));
-  // Bug: a huge gap sat between the menu and the guide (the shell's header containers keep
-  // padding and heights meant for the page cut away); the page script closes it.
-  assert.ok(page.includes("function headerBottom()") && page.includes("GAP=36"), "the guide is pulled up under the menu");
-  const again = await ingest(env, JSON.parse(JSON.stringify(built)));
-  assert.equal(again.data.status.changed, false, "a new shell alone isn't a change to the site");
-  assert.ok(!again.data.status.pages.some((p) => p.path === "_shell"), "and isn't listed as a page");
-});
-
-// Bug: the home page's countdown stopped working; its end came only from Zola's countdown
-// text at copy time, which Zola can change (a countdown it fills in later reads as zero).
-test("the countdown counts to the wedding from Settings, whatever Zola's copy said", async () => {
-  const { buildSite, PAGE_SCRIPT } = await import("../src/site.js");
-  const env = siteEnv();
-  const zeroed = zolaPage().replace(/<div data-testid="WeddingCountdown">[\s\S]*?<\/div>/, '<div data-testid="WeddingCountdown"><span><span>0 days</span><span>0 d</span></span></div>');
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith(SLUG)) return zeroed;
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  assert.equal((await ingest(env, JSON.parse(JSON.stringify(built)))).status, 200);
-  const api = await adminClient(env);
-  await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "2027-05-15" } });
-  await api("/api/admin/comms/calendar", { method: "PUT", body: { time_zone: "America/Indiana/Indianapolis", events: [
-    { title: "Reception", date: "2027-05-15", start: "17:30", end: "23:00" },
-    { title: "Ceremony", date: "2027-05-15", start: "15:00", end: "16:00" },
-  ] } });
-  const page = (await call(env, "/")).data;
-  assert.equal(page.match(/data-wm-target="(\d+)"/)?.[1], String(Date.UTC(2027, 4, 15, 19, 0)), "3 PM in Indianapolis, the ceremony");
-  assert.equal((page.match(/data-wm-target=/g) || []).length, 1);
-  assert.ok(PAGE_SCRIPT.includes("if(!units.length){box.textContent="), "a countdown without Zola's units still shows the time left");
-});
-
-/* --------------------------------------------------------- the coded website ---- */
+import { RESERVED } from "../src/site_common.js";
 
 async function codedSite() {
-  const { buildSite } = await import("../src/site.js");
-  const env = siteEnv();
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith("/travel")) return zolaPage({ heading: "Getting there" });
-    if (url.endsWith(SLUG)) return zolaPage();
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  assert.equal((await ingest(env, JSON.parse(JSON.stringify(built)))).status, 200);
+  const env = makeEnv();
   const api = await adminClient(env);
   await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "2099-06-12", rsvp_open: true } });
   return { env, api };
 }
 
-// Asked for: the website remade in code from the Zola site, page for page, with no editor.
-test("website: the coded pages remake the Zola site, from the content in the code", async () => {
+// Asked for: no link to Zola left. The site runs from the code alone: nothing is fetched
+// from anywhere to serve it, and no page names Zola or loads from its servers.
+test("website: every page is served from the code, with nothing fetched and no trace of Zola", async () => {
+  const { env, api } = await codedSite();
+  await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } });
+  const calls = [];
+  await withFetch(async (url) => { calls.push(String(url)); return new Response("no", { status: 500 }); }, async () => {
+    for (const p of ["/", "/photo", "/travel", "/faq", "/things-to-do"]) {
+      const page = await call(env, p);
+      assert.equal(page.status, 200, p);
+      assert.ok(!/zola|cloudfront|_site\/fonts|Radiograph/i.test(page.data), `${p} still points at Zola`);
+    }
+  });
+  assert.deepEqual(calls, [], "serving the site fetches nothing");
+  for (const gone of ["/api/site/config", "/api/site/ingest", "/api/admin/site/status", "/api/admin/site/refresh"]) {
+    assert.equal((await api(gone, { method: gone.endsWith("ingest") || gone.endsWith("refresh") ? "POST" : "GET" })).status, 404, gone);
+  }
+  assert.equal((await call(env, "/_site/fonts/Radiograph-Regular.otf")).data, "asset", "no font proxy: left to the static files");
+  assert.ok(!fs.existsSync(path.join(ROOT, "public/_site/fonts")), "which hold no fonts");
+  const wrangler = fs.readFileSync(path.join(ROOT, "wrangler.jsonc"), "utf8");
+  assert.ok(!/zola/i.test(wrangler), "no Zola settings in wrangler.jsonc");
+  assert.ok(!fs.existsSync(path.join(ROOT, ".github/workflows/zola-refresh.yml")), "no daily copy job");
+  // Bug: the RSVP page (a static file, not served by the Worker) still loaded Radiograph
+  // from the removed /_site/fonts route, so every guest visit asked for a 404.
+  for (const file of ["public/rsvp/index.html", "public/call/index.html", "public/submit/index.html", "public/dayof/index.html"]) {
+    if (!fs.existsSync(path.join(ROOT, file))) continue;
+    assert.ok(!/zola|_site\/fonts|Radiograph/i.test(fs.readFileSync(path.join(ROOT, file), "utf8")), `${file} still points at Zola`);
+  }
+});
+
+test("website: the pages, from the content in the code", async () => {
   const { api } = await codedSite();
   const { FAQS, GALLERY, SITE, TRAVEL } = await import("../src/website_content.js");
-  const home = await api("/_new/");
+  const home = await api("/");
   assert.equal(home.status, 200);
   assert.ok(home.data.includes(`<h1 class="couple"><span class="who left"><span>${SITE.first[0]}</span><span>${SITE.first[1].replace("'", "&#39;")}</span></span><span class="and">and</span>`), "both names, big and side by side");
   assert.ok(home.data.includes(`<p class="date">${SITE.date}</p><p class="venue">The Harrison Center</p>`));
   assert.match(home.data, /class="countdown" data-end="\d+"/);
-  assert.ok(home.data.includes('<a href="/_new/" aria-current="page">Home</a><a href="/_new/photo">Gallery</a><a href="/_new/travel">Travel</a><a href="/_new/faq">FAQs</a><a class="rsvp" href="/rsvp/">RSVP</a>'), "the menu in Zola's order, then the RSVP pill");
+  assert.ok(home.data.includes('<a href="/" aria-current="page">Home</a><a href="/photo">Gallery</a><a href="/travel">Travel</a><a href="/faq">FAQs</a><a class="rsvp" href="/rsvp/">RSVP</a>'), "the menu, then the RSVP pill");
   assert.ok(!home.data.includes("Things to Do</a>"), "Things to Do waits until it's published");
-  assert.ok(home.data.includes("Radiograph-Regular.otf") && home.data.includes(".frame::before"), "the site's display face and its side lines");
-  const photos = (await api("/_new/photo")).data;
+  assert.ok(home.data.includes("Cormorant Garamond") && home.data.includes(".frame::before"), "the display face and the side lines");
+  const photos = (await api("/photo")).data;
   assert.equal((photos.match(/<li class="g\d+"><button/g) || []).length, GALLERY.length);
-  assert.ok(photos.includes('<img src="/_site/gallery/01.jpg"'), "the photos are ours, not Zola's");
-  const travel = (await api("/_new/travel")).data;
+  assert.ok(photos.includes('<img src="/_site/gallery/01.jpg"'), "the photos are ours");
+  const travel = (await api("/travel")).data;
   assert.equal((travel.match(/<li class="hotel">/g) || []).length, TRAVEL.hotels.length);
   assert.ok(travel.includes("<h3>Stone Soup Inn</h3>") && travel.includes('href="https://www.stonesoupinn.com/rooms-overview" target="_blank"'));
-  const faq = (await api("/_new/faq")).data;
+  const faq = (await api("/faq")).data;
   for (const f of FAQS) assert.ok(faq.includes(f.q.replace("'", "&#39;")));
-  assert.equal((await api("/_new/nope")).status, 404);
+  assert.equal((await api("/nope")).status, 404);
   for (const file of GALLERY.map((g) => g.src)) assert.ok(fs.existsSync(path.join(ROOT, "public", file)), `${file} is in public/`);
 });
 
@@ -2028,63 +1760,58 @@ test("website: the venue on the home page, Travel and FAQs, from one place in th
   // Map links are always Google Maps (the couple asked for that).
   assert.ok(VENUE.mapUrl.startsWith("https://www.google.com/maps/search/?api=1&query="), VENUE.mapUrl);
   const map = VENUE.mapUrl.replace(/&/g, "&#38;");
-  const home = (await api("/_new/")).data;
+  const home = (await api("/")).data;
   assert.ok(home.includes('<p class="venue">The Harrison Center</p>'));
   assert.ok(home.includes(`<a href="${map}" target="_blank" rel="noopener">`) && home.includes('<span class="addr-text"><span class="line">1505 N Delaware St</span><span class="comma">, </span><span class="line">Indianapolis, IN 46202</span></span>'), "the address links to the map");
-  const travel = (await api("/_new/travel")).data;
+  const travel = (await api("/travel")).data;
   const panel = travel.indexOf('<section class="venue-panel"');
   assert.ok(panel > travel.indexOf('<p class="intro">') && panel < travel.indexOf('<ul class="hotels">'), "after the intro, before the hotels");
   assert.ok(travel.includes('<h2 id="venue-name">The Harrison Center</h2>') && travel.includes("<p class=\"when\">Saturday, May 15, 2027</p>"));
   assert.ok(travel.includes(`<a class="directions" href="${map}"`));
   assert.ok(!travel.slice(panel, travel.indexOf("</section>", panel)).includes('class="hotel"'), "not styled as a hotel");
   assert.ok(travel.includes('<h2 class="stay">Where to stay</h2>'));
-  const faq = (await api("/_new/faq")).data;
+  const faq = (await api("/faq")).data;
   assert.ok(faq.indexOf("Where is the wedding?") < faq.indexOf("Can I bring my kids?"), "the first question");
   assert.ok(faq.includes("1505 N Delaware St, Indianapolis, IN 46202") && faq.includes(`<a href="${map}"`));
 });
 
-test("website: a preview at /_new/ for the Website page only, then live for guests in place of the Zola copy", async () => {
+test("website: guests get it at the site's address; our own pages still work; Things to Do waits until published", async () => {
   const { env, api } = await codedSite();
-  assert.equal((await call(env, "/_new/")).status, 404, "guests can't see the preview");
-  assert.match((await api("/_new/")).data, /<b>Preview of the new website\.<\/b>/);
-  assert.ok((await call(env, "/travel")).data.includes("Getting there"), "guests still get the Zola copy");
-  const site = (await api("/api/admin/website/settings", { method: "PUT", body: { live: true } })).data;
-  assert.equal(site.live, true);
-  const live = await call(env, "/");
-  assert.ok(live.data.includes('<h1 class="couple">') && !live.data.includes("Preview of the new website"), "now the coded site");
-  assert.equal(live.headers.get("cache-control"), "public, max-age=60");
+  const home = await call(env, "/");
+  assert.ok(home.data.includes('<h1 class="couple">') && !home.data.includes("Preview"));
+  assert.equal(home.headers.get("cache-control"), "public, max-age=60");
+  assert.ok((await call(env, "/index.html")).data.includes('<h1 class="couple">'));
   assert.ok((await call(env, "/travel")).data.includes('<li class="hotel">'));
   assert.equal((await call(env, "/nope")).status, 404);
   assert.equal((await call(env, "/rsvp/")).data, "asset", "our own pages still work");
   assert.equal((await call(env, "/things-to-do")).status, 404, "Things to Do stays hidden from guests");
   const preview = await api("/things-to-do");
   assert.ok(preview.status === 200 && preview.data.includes("Commissary</a>") && preview.data.includes("hidden from guests"), "an admin previews it");
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
   await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } });
   const todo = (await call(env, "/things-to-do")).data;
-  assert.ok(todo.includes('aria-current="page">Things to Do</a>') && todo.includes("Commissary</a>"), "the guide inside the coded site");
+  assert.ok(todo.includes('aria-current="page">Things to Do</a>') && todo.includes("Commissary</a>"), "the guide inside the site");
   assert.ok((await call(env, "/")).data.includes('<a href="/things-to-do">Things to Do</a>'), "and in its menu");
-  await api("/api/admin/website/settings", { method: "PUT", body: { live: false } });
-  assert.ok((await call(env, "/travel")).data.includes("Getting there"), "and back to the Zola copy");
+  // The switch between the Zola copy and this site is gone with the copy.
+  assert.equal((await api("/api/admin/website/settings", { method: "PUT", body: { live: false } })).status, 404);
+  assert.ok((await call(env, "/")).data.includes('<h1 class="couple">'));
 });
 
 // Asked for: the gallery's close button as an × at the top right; no shadow on the RSVP
 // button; the RSVP page in the website's look, with its menu.
 test("website: lightbox closes from an × at the top right, the RSVP pill has no shadow, the RSVP page gets the site's menu", async () => {
   const { env, api } = await codedSite();
-  const photos = (await api("/_new/photo")).data;
+  const photos = (await api("/photo")).data;
   assert.ok(photos.includes('<button type="button" class="close" aria-label="Close the photo"><svg'), "an × button with a name for screen readers");
   assert.ok(!photos.includes(">Close</button>"), "not a word in the row of buttons");
   assert.match(photos, /\.lightbox button\.close\{position:fixed;top:[^}]*right:/);
-  assert.ok(!/\.rsvp\{[^}]*box-shadow/.test(photos), "the coded site's RSVP pill");
+  assert.ok(!/\.rsvp\{[^}]*box-shadow/.test(photos), "the RSVP pill has no shadow");
   // Asked for: on phones the menu button on the left, RSVP on the right, and neither the
   // button nor the menu it opens in white.
   assert.match(photos, /\.burger\{position:fixed;top:12px;left:[^}]*background:var\(--bg\)/);
   assert.match(photos, /\.phone-rsvp\{position:fixed;top:15px;right:/);
   assert.match(photos, /\.drawer\{[^}]*left:0;[^}]*background:var\(--bg\);color:var\(--ink\)/);
   assert.ok(!/\.(burger|drawer)\{[^}]*#fff/.test(photos), "no white");
-  const { buildSite } = await import("../src/site.js");
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => (url.endsWith("fonts.css") ? "" : zolaPage()) });
-  assert.ok(!JSON.stringify(built).includes("box-shadow:0 2px 10px"), "and the Zola copy's");
   const info = (await call(env, "/api/public/info")).data;
   const { SITE } = await import("../src/website_content.js");
   assert.equal(info.site.header, SITE.header);
@@ -2093,154 +1820,43 @@ test("website: lightbox closes from an × at the top right, the RSVP pill has no
   assert.equal((await call(env, "/api/public/info")).data.site.menu.at(-1).href, "/things-to-do");
 });
 
-test("website: a user with the Website page can preview it; others can't", async () => {
+test("website: only people with the Website page reach its control panel route", async () => {
   const { env, api } = await codedSite();
   await api("/api/admin/users", { method: "POST", body: { email: "jo@example.com", role: "user", pages: ["website"] } });
   await api("/api/admin/users", { method: "POST", body: { email: "mo@example.com", role: "user", pages: ["guests"] } });
   const as = async (email) => { const cookie = await sessionCookie(env, email); return (p, opts = {}) => call(env, p, { ...opts, cookie, headers: { "x-wedding": "1" } }); };
   const jo = await as("jo@example.com");
   const mo = await as("mo@example.com");
-  assert.equal((await jo("/api/admin/website")).status, 200);
-  assert.equal((await jo("/_new/photo")).status, 200);
+  const pages = await jo("/api/admin/website");
+  assert.equal(pages.status, 200);
+  assert.deepEqual(pages.data.pages.map((p) => p.path), ["/", "/photo", "/travel", "/faq", "/things-to-do", "/registry"].filter((p) => pages.data.pages.some((x) => x.path === p)));
   assert.equal((await mo("/api/admin/website")).status, 403);
-  assert.equal((await mo("/_new/")).status, 404);
 });
 
-// Bug: with Zola's footer taken off, the copied pages ended flush at the last section,
-// with no footer and no way to get in touch.
-test("copied pages get our footer with a Contact us link from Settings, as they're served", async () => {
-  const { buildSite } = await import("../src/site.js");
-  const env = siteEnv();
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith(SLUG)) return zolaPage();
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  assert.equal((await ingest(env, JSON.parse(JSON.stringify(built)))).status, 200);
-  let page = (await call(env, "/")).data;
-  assert.match(page, /<footer class="wm-footer">.*href="mailto:patricko\.indy@gmail\.com">Contact us<\/a>.*<\/footer><script>.*<\/script><\/body>/s);
-  assert.ok(!page.slice(page.indexOf("wm-footer")).includes('href="/rsvp/"'), "the footer's only link is Contact us; RSVP lives in the menu row");
-  const api = await adminClient(env);
+test("the website's footer has a Contact us link from Settings", async () => {
+  const { env, api } = await codedSite();
+  assert.ok((await call(env, "/")).data.includes('href="mailto:patricko.indy@gmail.com">Contact us</a>'));
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { contact_email: "not an email" } })).status, 400);
-  await api("/api/admin/settings", { method: "PUT", body: { contact_email: "us@example.com", couple_names: "A & <B>" } });
-  page = (await call(env, "/")).data;
-  assert.ok(page.includes('href="mailto:us@example.com"'), "a new address shows without a refresh");
-  assert.ok(page.includes("<p>A &#38; &#60;B&#62;</p>"), "names are escaped");
+  await api("/api/admin/settings", { method: "PUT", body: { contact_email: "us@example.com" } });
+  assert.ok((await call(env, "/")).data.includes('href="mailto:us@example.com"'));
   assert.equal((await call(env, "/api/public/info")).data.contact_email, "us@example.com");
   await api("/api/admin/settings", { method: "PUT", body: { contact_email: "" } });
   assert.ok(!(await call(env, "/")).data.includes("mailto:"), "no address, no link");
 });
 
-// Bug: on an iPad the RSVP pill stayed centered at the top, because pages copied before
-// the pill learned to sit in the menu row carried the old script with them.
-test("pages get the current page script as they're served, replacing any copy stored with them", async () => {
-  const { PAGE_SCRIPT } = await import("../src/site.js");
-  const env = siteEnv();
-  const oldScript = `${PAGE_SCRIPT.slice(0, 60)}/* an older version */})();`;
-  await ingest(env, { pages: [{ path: "/", title: "t", html: `<html><body><p>home</p><script>${oldScript}</script></body></html>`, hash: "c".repeat(64) }] });
-  const page = (await call(env, "/")).data;
-  assert.ok(!page.includes("an older version"), "the stored copy is gone");
-  assert.equal(page.split(PAGE_SCRIPT).length, 2, "the current script appears once");
-  assert.ok(PAGE_SCRIPT.includes("wm-in-nav") && PAGE_SCRIPT.includes("row.right+GAP+w>br.right-8"), "the pill only joins the menu row when it fits");
-});
-
-// Asked for: no RSVP button on the website while RSVPs are closed, and the button in #A4727E.
 test("the RSVP button is #A4727E unless Settings picks a color, and disappears while RSVPs are closed", async () => {
-  const { buildSite } = await import("../src/site.js");
-  const env = siteEnv();
-  const built = await buildSite({ zolaUrl: `https://www.zola.com/wedding/${SLUG}`, fetchPage: async (url) => {
-    if (url.endsWith("fonts.css")) return "";
-    if (url.endsWith(SLUG)) return zolaPage();
-    throw new Error(`Zola returned 404 for ${url}`);
-  } });
-  assert.equal((await ingest(env, JSON.parse(JSON.stringify(built)))).status, 200);
-  let page = (await call(env, "/")).data;
-  assert.ok(page.includes('<a class="wm-rsvp" href="/rsvp/">RSVP</a>'));
-  assert.ok(page.includes(".wm-rsvp{background:#A4727E}"));
-  const api = await adminClient(env);
-  await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: "#2f5d62" } });
-  assert.ok((await call(env, "/")).data.includes(".wm-rsvp{background:#2f5d62}"), "a color from Settings shows without a refresh");
-  await api("/api/admin/settings", { method: "PUT", body: { rsvp_open: false } });
-  page = (await call(env, "/")).data;
-  assert.ok(!page.includes('class="wm-rsvp"'), "no button while RSVPs are closed");
-  assert.ok(page.includes("Menu"), "the phone menu stays");
-});
-
-test("the ingest route only accepts pages the site would make itself", async () => {
-  const env = siteEnv();
-  const page = (path, extra = {}) => ({ path, title: "t", html: "<p>x</p>", hash: "a".repeat(64), ...extra });
-  for (const [payload, why] of [
-    [{ pages: [page("/admin")] }, "a reserved path"],
-    [{ pages: [page("/"), page("/../etc")] }, "a path that isn't a simple page name"],
-    [{ pages: [page("/travel")] }, "no home page"],
-    [{ pages: [page("/", { hash: "zz" })] }, "a bad hash"],
-    [{ pages: [page("/", { html: "x".repeat(1_500_001) })] }, "oversized HTML"],
-    [{ pages: [] }, "no pages"],
-  ]) {
-    assert.equal((await ingest(env, payload)).status, 400, why);
-  }
-  assert.equal((await call(env, "/")).status, 302, "nothing was stored");
-});
-
-test("when GitHub can't reach Zola it reports why, and the last copy stays up", async () => {
-  const env = siteEnv();
-  await ingest(env, { pages: [{ path: "/", title: "t", html: "<p>home</p>", hash: "b".repeat(64) }] });
-  const r = await ingest(env, { error: "Zola returned 403 for https://www.zola.com/wedding/x" });
-  assert.equal(r.status, 200);
-  assert.match(r.data.status.error, /GitHub couldn't refresh it: Zola returned 403/);
-  assert.ok((await call(env, "/")).data.startsWith("<p>home</p>"));
-});
-
-test("Refresh from Zola starts the GitHub workflow when it's set up, without fetching Zola itself", async () => {
-  const env = siteEnv({ GH_DISPATCH_TOKEN: "gh-token", GITHUB_REPO: "owner/wedding" });
-  const api = await adminClient(env);
-  const r = await withFetch((url, init) => {
-    assert.equal(url, "https://api.github.com/repos/owner/wedding/actions/workflows/zola-refresh.yml/dispatches");
-    assert.equal(init.method, "POST");
-    assert.equal(init.headers.authorization, "Bearer gh-token");
-    assert.deepEqual(JSON.parse(init.body), { ref: "main" });
-    return new Response(null, { status: 204 });
-  }, async (calls) => {
-    const res = await api("/api/admin/site/refresh", { method: "POST" });
-    assert.equal(calls.length, 1, "only GitHub is called");
-    return res;
-  });
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.requested, true);
-  assert.ok(r.data.status.requested_at);
-  assert.equal((await api("/api/admin/site/status")).data.via_github, true);
-  const refused = await withFetch(() => new Response("Bad credentials", { status: 401 }), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(refused.status, 400);
-  assert.match(refused.data.error, /PANEL_GITHUB_TOKEN/);
-});
-
-test("without the GitHub setup, a 403 from Zola explains what to set up", async () => {
-  const env = siteEnv();
-  const api = await adminClient(env);
-  const r = await withFetch(() => new Response("blocked", { status: 403 }), () => api("/api/admin/site/refresh", { method: "POST" }));
-  assert.equal(r.status, 400);
-  assert.match(r.data.error, /refuses requests from Cloudflare/);
-});
-
-test("the font route only serves font files from Zola's font folder", async () => {
-  const env = makeEnv();
-  const seen = [];
-  await withFetch((url) => { seen.push(url); return new Response("FONT"); }, async () => {
-    assert.equal((await call(env, "/_site/fonts/Radiograph-Regular.otf")).data, "FONT");
-    assert.equal((await call(env, "/_site/fonts/..%2Fsecret.otf")).status, 404);
-    assert.equal((await call(env, "/_site/fonts/evil.js")).status, 404);
-  });
-  assert.deepEqual(seen, ["https://d1tntvpcrzvon2.cloudfront.net/static-assets/fonts/Radiograph-Regular.otf"]);
-});
-
-test("Settings only accepts a Zola wedding address and a hex RSVP color", async () => {
-  const env = makeEnv();
-  const api = await adminClient(env);
-  assert.equal((await api("/api/admin/settings", { method: "PUT", body: { zola_url: "https://evil.example/wedding/x" } })).status, 400);
+  const { env, api } = await codedSite();
+  assert.ok((await call(env, "/")).data.includes(":root{--accent:#A4727E}"));
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: "red" } })).status, 400);
-  const ok = await api("/api/admin/settings", { method: "PUT", body: { zola_url: `https://www.zola.com/wedding/${SLUG}/`, rsvp_button_color: "#2F5D62" } });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.data.settings.zola_url, `https://www.zola.com/wedding/${SLUG}`);
+  await api("/api/admin/settings", { method: "PUT", body: { rsvp_button_color: "#2f5d62" } });
+  assert.ok((await call(env, "/")).data.includes(":root{--accent:#2f5d62}"));
+  await api("/api/admin/settings", { method: "PUT", body: { rsvp_open: false } });
+  const page = (await call(env, "/")).data;
+  assert.ok(!page.includes('class="rsvp"'), "no button while RSVPs are closed");
+  assert.ok(page.includes('class="burger"'), "the phone menu stays");
+  // The Zola address is no longer a setting.
+  const s = (await api("/api/admin/settings", { method: "PUT", body: { zola_url: "https://www.zola.com/wedding/x" } })).data.settings;
+  assert.ok(!Object.hasOwn(s, "zola_url"));
 });
 
 /* ----------------------------------------------------------------- seating chart -- */
@@ -3036,8 +2652,6 @@ test("emails: a rich-text email goes out in the wedding design with a plain-text
     await api(`/api/admin/households/${h1.id}`, { method: "PUT", body: { greeting: "Ann & <b>Bo</b>" } });
   });
   await api("/api/admin/settings", { method: "PUT", body: { venue: "The Ritz" } });
-  env.DB.db.prepare("INSERT INTO site_pages (path, title, html, source_url, content_hash, fetched_at, changed_at) VALUES ('/', 'Home', ?, '', '', '', '')")
-    .run("<style>html,body{background:#faf6f0}:root{--wm-text:#3b4a3f;--wm-font:'Cormorant Garamond',Georgia,serif}</style>");
   await api("/api/admin/comms/email-design", { method: "PUT", body: { header_image: "https://example.com/us.jpg", footer_note: "With love from Indiana" } });
   assert.equal((await api("/api/admin/comms/email-design", { method: "PUT", body: { header_image: "javascript:alert(1)" } })).status, 400);
   const id = (await api("/api/admin/comms/messages", { method: "POST", body: { subject: "Details for {greeting}", format: "html", design: "wedding",
@@ -3050,7 +2664,7 @@ test("emails: a rich-text email goes out in the wedding design with a plain-text
   assert.ok(!html.includes("<script"));
   assert.match(html, /<ul style="[^"]+">/);
   assert.match(html, /<a href="https:\/\/www\.example-wedding\.com\/rsvp\/" class="button" style="[^"]*background:#A4727E/);
-  assert.ok(html.includes("background:#faf6f0") && html.includes("'Cormorant Garamond'") && html.includes("color:#3b4a3f"), "the website's look");
+  assert.ok(html.includes("background:#F5EFE8") && html.includes("'Cormorant Garamond'") && html.includes("color:#89645C"), "the website's look");
   assert.ok(html.includes("Kaitlyn &amp; Patrick") && html.includes("Saturday, June 12, 2027") && html.includes("The Ritz"));
   assert.ok(html.includes('src="https://example.com/us.jpg"') && html.includes("With love from Indiana"));
 
@@ -3227,21 +2841,20 @@ test("post-wedding call: {call_link} is a personal \"click here\" link; the page
   assert.equal(preview.data.sample, true);
   assert.equal((await call(env, "/api/public/call", { method: "POST", body: { t: sample, guests: [preview.data.guests[0].id] } })).data.sample, true);
   assert.deepEqual(tagged(), ["Guest2"], "the sample saved nothing");
-  assert.ok(RESERVED.has("call"), "the website copy never takes over /call");
+  assert.ok(RESERVED.has("call"), "the website never takes over /call");
 });
 
 // Bug guard: with no registry link typed into Settings, the call page hid its "See our
-// registry" button, though the website copies a Zola site that has a registry.
-test("post-wedding call: with no registry link in Settings, the button goes to the Zola site's registry", async () => {
-  const env = makeEnv();
-  const api = await adminClient(env);
+// registry" button, though the website has a registry.
+test("post-wedding call: with no registry link in Settings, the button goes to our registry once it's shown", async () => {
+  const { env, api } = await registrySetup();
   const t = await sign(env, { kind: "call", test: true }, 600);
   const page = async () => (await call(env, `/api/public/call?t=${encodeURIComponent(t)}`)).data.registry_url;
-  assert.equal(await page(), "", "no registry anywhere: no button");
-  await api("/api/admin/settings", { method: "PUT", body: { zola_url: "https://www.zola.com/wedding/sam-and-alex" } });
-  assert.equal(await page(), "https://www.zola.com/wedding/sam-and-alex/registry");
+  assert.equal(await page(), "", "no registry shown: no button");
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  assert.equal(await page(), "https://www.example-wedding.com/registry");
   const sent = await call(env, "/api/public/call", { method: "POST", body: { t, guests: [1] } });
-  assert.equal(sent.data.registry_url, "https://www.zola.com/wedding/sam-and-alex/registry", "and after submitting");
+  assert.equal(sent.data.registry_url, "https://www.example-wedding.com/registry", "and after submitting");
   await api("/api/admin/settings", { method: "PUT", body: { registry_url: "https://example.com/our-registry" } });
   assert.equal(await page(), "https://example.com/our-registry", "a link typed into Settings wins");
 });
@@ -3250,10 +2863,6 @@ test("things to do: hidden from guests until published, previewed by an admin, t
   const env = makeEnv();
   const api = await adminClient(env);
   await api("/api/admin/settings", { method: "PUT", body: { couple_names: "Kaitlyn & Patrick", wedding_date: "2027-05-15" } });
-  env.DB.db.prepare("INSERT INTO site_pages (path, title, html, source_url, content_hash, fetched_at, changed_at) VALUES ('/', 'Home', ?, '', '', '', '')")
-    .run('<html><head><style data-wm="fonts">@font-face{font-family:Made Up}</style></head><body style="background-color:#faf6ef"><p style="color:#333344">Hi</p>'
-      + '<ul><li><a href="/travel" data-wm-nav="menu">Travel</a></li><li><a href="https://www.zola.com/wedding/x/registry" data-wm-nav="menu" target="_blank">Registry</a></li></ul>'
-      + '<div class="wm-rsvp-bar"><nav id="wm-menu" aria-label="Site" hidden><a href="/travel">Travel</a></nav></div></body></html>');
   const guest = await call(env, "/things-to-do");
   assert.equal(guest.status, 404, "hidden from guests");
   assert.ok(!String(guest.data).includes("Commissary"));
@@ -3263,28 +2872,21 @@ test("things to do: hidden from guests until published, previewed by an admin, t
   assert.equal(preview.headers.get("cache-control"), "private, no-store", "and the preview is never cached");
   assert.equal((preview.data.match(/class="place"/g) || []).length, 99, "every place links to its map");
   assert.match(preview.data, /May 15, 2027 · Indianapolis/);
-  assert.match(preview.data, /--wm-bg:#faf6ef/, "it takes the website's look");
-  assert.match(preview.data, /@font-face\{font-family:Made Up\}/, "and its fonts");
+  assert.match(preview.data, /--wm-bg:var\(--bg\)/, "it takes the website's look");
   assert.ok(!(await call(env, "/")).data.includes("/things-to-do"), "not in the menu while hidden");
 
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: true } })).status, 200);
   const live = await call(env, "/things-to-do/");
   assert.equal(live.status, 200);
   assert.ok(!live.data.includes("<b>Preview.</b>"));
-  assert.equal(live.headers.get("cache-control"), "public, max-age=300");
-  const home = (await call(env, "/")).data;
-  // The site's own menu row gets it in the browser (PAGE_SCRIPT copies the last menu item
-  // there, wrapper and all, so it's spaced like the rest).
-  assert.ok(home.includes('<div class="wm-rsvp-bar" data-wm-guide="/things-to-do" data-wm-guide-label="Things to Do">'), "the bar tells the page script");
-  assert.ok(!home.includes('<a href="/things-to-do" data-wm-nav'), "the server doesn't guess at the menu's markup");
-  assert.ok(home.includes('<a href="/travel">Travel</a><a href="/things-to-do">Things to Do</a></nav>'), "and in the phone menu");
+  assert.equal(live.headers.get("cache-control"), "public, max-age=60");
+  assert.ok((await call(env, "/")).data.includes('<a href="/things-to-do">Things to Do</a>'), "in the menu");
   assert.equal((await api("/api/admin/settings", { method: "PUT", body: { things_to_do_published: false } })).status, 200);
   assert.equal((await call(env, "/things-to-do")).status, 404, "hidden again");
 });
 
-test("things to do: every name links to a place, the copy is escaped, and Zola's own Things to Do link points here", async () => {
+test("things to do: every name links to a place, and the copy is escaped", async () => {
   const { SECTIONS, PLACES, guideLine } = await import("../src/guide.js");
-  const { addGuideLink } = await import("../src/site.js");
   const lines = SECTIONS.flatMap((s) => [...(s.intro || []), ...s.groups.flatMap((g) => [g.intro || "", ...g.items])]);
   const used = new Set();
   for (const line of lines) for (const m of line.matchAll(/\]\(([^)]+)\)/g)) {
@@ -3293,20 +2895,6 @@ test("things to do: every name links to a place, the copy is escaped, and Zola's
   }
   assert.deepEqual(Object.keys(PLACES).filter((key) => !used.has(key)), [], "no map links left over from places taken out");
   assert.equal(guideLine('Try <b> & [Bodhi](bodhi)'), `Try &#60;b&#62; &#38; <a class="place" href="${PLACES.bodhi.replace(/&/g, "&#38;")}" target="_blank" rel="noopener">Bodhi</a>`);
-  const page = '<a href="https://www.zola.com/wedding/x/things-to-do" data-wm-nav="menu">Things To Do</a><nav id="wm-menu" hidden><a href="https://www.zola.com/wedding/x/things-to-do">Things To Do</a></nav>';
-  assert.equal(addGuideLink(page), page.replace(/https:\/\/www\.zola\.com\/wedding\/x\/things-to-do/g, "/things-to-do"), "no second link");
-});
-
-// Bug: after the fix that has the bar remember the shell's page, Gallery still showed as
-// current on Things to Do, because the shell saved before that fix had no such mark.
-test("things to do: a shell saved before the bar remembered its page still calms that page's menu item", async () => {
-  const { guideInShell } = await import("../src/guide.js");
-  const old = '<html><head><title>x</title></head><body><div class="wm-rsvp-bar"><nav id="wm-menu" aria-label="Site" hidden>'
-    + '<a href="/">Home</a><a href="/gallery" aria-current="page">Gallery</a></nav></div><ul><li><a href="/gallery" data-wm-nav="menu">Gallery</a></li></ul><!--wm-guide--></body></html>';
-  const html = guideInShell(old, { rsvp_open: true, things_to_do_published: true, couple_names: "", rsvp_button_color: "" });
-  assert.ok(html.includes('<div class="wm-rsvp-bar" data-wm-guide="/things-to-do" data-wm-guide-label="Things to Do" data-wm-shell="/gallery">'), html.slice(0, 400));
-  assert.ok(!html.includes('href="/gallery" aria-current'), "Gallery isn't current in the phone menu either");
-  assert.ok(html.includes('<a href="/things-to-do" aria-current="page">Things to Do</a>'));
 });
 
 // Bug guard: a test email that went through left an old Gmail error on the banner, so a
@@ -3525,10 +3113,13 @@ test("finance page: save, load, a conflict when the other person saved, and noth
   });
 });
 
-test("finance page: the Finances link shows only for people on PERSONAL_EMAILS", async () => {
+test("finance page: Playground, which links to it, shows only for people on PERSONAL_EMAILS", async () => {
   const js = fs.readFileSync(path.join(ROOT, "public/admin/admin.js"), "utf8");
-  assert.match(js, /\["personal\/", "Finances", "personal", true\]/);
+  assert.match(js, /\["playground\.html", "Playground", "personal"\]/);
   assert.match(js, /key === "personal"\) return Boolean\(user\.personal\)/);
+  const page = fs.readFileSync(path.join(ROOT, "public/admin/playground.html"), "utf8");
+  assert.ok(page.includes('href="/admin/personal/"'), "Playground opens the finance tool");
+  assert.match(page, /if \(!user\.personal\) location\.replace\("\/admin\/"\)/, "and sends anyone else back");
 });
 
 
@@ -3626,12 +3217,12 @@ test("registry: only people with the Registry page reach its API, and the menu l
   const jo = await sessionCookie(env, "jo@example.com");
   assert.equal((await call(env, "/api/admin/registry", { cookie: jo })).status, 403);
   // Hidden: guests get no page and no menu link; an admin gets a preview.
-  assert.equal((await call(env, "/registry")).data, "asset", "hidden: guests get what they would without it");
+  assert.equal((await call(env, "/registry")).status, 404, "hidden: guests get the site's not-found page");
   const preview = await call(env, "/registry", { cookie: await sessionCookie(env) });
   assert.equal(preview.status, 200);
   assert.match(preview.data, /Only you can see this page/);
   assert.match(preview.data, /4242 4242 4242 4242/, "test mode shows the test card to the admin");
-  assert.doesNotMatch((await call(env, "/_new/")).data, /href="\/registry"/);
+  assert.doesNotMatch((await call(env, "/")).data, /href="\/registry"/);
   await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   const page = await call(env, "/registry");
   assert.equal(page.status, 200);
@@ -3641,15 +3232,11 @@ test("registry: only people with the Registry page reach its API, and the menu l
   assert.match((await call(env, "/api/public/info")).data.site.menu.map((m) => m.href).join(" "), /\/registry/, "the RSVP page's menu has it too");
 });
 
-test("registry: once shown, the Zola copy's Registry link goes to our page, and an item's name can't break the page's script", async () => {
+test("registry: once shown, the website's menu links to it, and an item's name can't break the page's script", async () => {
   const { env, api } = await registrySetup();
-  env.DB.db.prepare("INSERT INTO site_pages (path, title, html, source_url, content_hash, fetched_at, changed_at) VALUES ('/', 'Home', ?, '', '', '', '')")
-    .run('<html><body><a href="https://www.zola.com/wedding/ourslug/registry">Registry</a></body></html>');
-  assert.match((await call(env, "/")).data, /zola\.com\/wedding\/ourslug\/registry/, "hidden: Zola's link stays");
+  assert.doesNotMatch((await call(env, "/")).data, /href="\/registry"/, "hidden: no link");
   await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
-  const home = (await call(env, "/")).data;
-  assert.match(home, /href="\/registry"/);
-  assert.doesNotMatch(home, /zola\.com\/wedding\/ourslug\/registry/);
+  assert.match((await call(env, "/")).data, /<a href="\/registry">Registry<\/a>/);
   await api("/api/admin/registry/items", { method: "POST", body: { title: "</script><script>alert(1)</script>", kind: "open" } });
   const page = (await call(env, "/registry")).data;
   assert.doesNotMatch(page, /<\/script><script>alert/);
@@ -3703,6 +3290,7 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   const asAdmin = await withStripe(() => api("/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 5000, name: "A", email: "a@example.com" } }), { fail: true });
   assert.match(asAdmin.result.data.detail, /Stripe answered 401: Invalid API Key/, "a signed-in admin sees Stripe's reason, to fix the setup");
   assert.match((await api("/api/admin/registry")).data.stripe.last_error.message, /Invalid API Key/, "and the Registry page shows it");
+  assert.ok((await api("/api/admin/summary")).data.home.registry.stripe_error, "and Home warns about it");
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts WHERE status = 'pending'").get().n, 0, "the hold is let go");
   // Bug: a refused gift was deleted, so the retry got the same id and the same
   // idempotency key, and Stripe refused the retry as a reused key.
@@ -3711,6 +3299,9 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   assert.equal(new Set(keys).size, 2, "each attempt sends its own idempotency key");
   const ids = env.DB.db.prepare("SELECT id FROM registry_gifts ORDER BY id").all().map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length);
+  // Bug: the warning stayed on Home for 7 days after Stripe worked again.
+  await withStripe(give);
+  assert.equal((await api("/api/admin/summary")).data.home.registry.stripe_error, null, "a checkout that works clears it");
   const noKey = await registrySetup({ stripe: false });
   await noKey.api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   assert.equal((await call(noKey.env, "/api/public/registry/checkout", { method: "POST", body: { item_id: noKey.items[0].id, amount: 5000, name: "A", email: "a@example.com" } })).status, 503);
@@ -3816,6 +3407,58 @@ test("registry: the emails are edited, previewed and tested in the control panel
   for (const r of [await call(env, "/registry"), await call(env, "/api/public/info")]) assert.doesNotMatch(JSON.stringify(r.data), /us1@example/);
   assert.equal((await api("/api/admin/settings")).data.settings._registry, undefined, "kept out of the settings API too");
 });
+
+/* -------------------------------------------------------- control panel shell -- */
+
+// The search box spans pages, so it sits outside ROUTE_PAGES: it must only look in the
+// pages the person has, and never return amounts.
+test("search: finds across pages, only the pages you have, no amounts, 2+ letters, wildcards are literal", async () => {
+  const env = makeEnv();
+  const api = await adminClient(env);
+  await api("/api/admin/households", { method: "POST", body: { display_name: "Hallie Test", guests: [{ first_name: "Hallie", last_name: "Test" }] } });
+  await api("/api/admin/expenses", { method: "POST", body: { category: "Venue", item: "Hall rental", unit_cost: 3000, units: 1 } });
+  await api("/api/admin/vendors", { method: "POST", body: { name: "Hallmark Florals" } });
+  const all = (await api("/api/admin/search?q=hall")).data.results;
+  assert.deepEqual([...new Set(all.map((r) => r.kind))].sort(), ["Expense", "Guest", "Vendor"]);
+  assert.ok(!/3000|unit_cost|amount/.test(JSON.stringify(all)), "no amounts");
+  assert.equal(all.find((r) => r.kind === "Guest").href, "/admin/guests.html?q=Hallie%20Test");
+  await api("/api/admin/users", { method: "POST", body: { email: "jo@example.com", role: "user", pages: ["guests"] } });
+  const jo = await sessionCookie(env, "jo@example.com");
+  const hers = (await call(env, "/api/admin/search?q=hall", { cookie: jo })).data.results;
+  assert.deepEqual(hers.map((r) => r.kind), ["Guest"], "only the pages she has");
+  assert.deepEqual((await api("/api/admin/search?q=h")).data.results, [], "one letter finds nothing");
+  assert.deepEqual((await api("/api/admin/search?q=%25%25")).data.results, [], "% is a letter, not a wildcard");
+  assert.deepEqual((await api("/api/admin/search?q=__")).data.results, [], "and so is _");
+  assert.equal((await call(env, "/api/admin/search?q=hall")).status, 401, "signed in only");
+});
+
+test("home: the summary's extras follow the pages a person has", async () => {
+  const env = makeEnv();
+  const api = await adminClient(env);
+  const mine = (await api("/api/admin/summary")).data.home;
+  assert.equal(mine.failed_emails, 0);
+  assert.deepEqual(mine.registry, { raised_cents: 0, gifts: 0, to_thank: 0, stripe_error: null });
+  await api("/api/admin/users", { method: "POST", body: { email: "jo@example.com", role: "user", pages: ["dashboard"] } });
+  const jo = await sessionCookie(env, "jo@example.com");
+  const hers = (await call(env, "/api/admin/summary", { cookie: jo })).data.home;
+  assert.deepEqual(hers, {}, "no email or registry numbers without those pages");
+});
+
+test("control panel: every page opens in the sidebar shell, and the old Settings and dashboard links still land", () => {
+  const js = fs.readFileSync(path.join(ROOT, "public/admin/admin.js"), "utf8");
+  for (const file of ["index.html", "budget.html", "guests.html", "communications.html", "expenses.html", "vendors.html", "runofshow.html", "seating.html", "website.html", "registry.html", "settings.html", "playground.html", "reports.html"]) {
+    assert.ok(fs.existsSync(path.join(ROOT, "public/admin", file)), file);
+    assert.ok(js.includes(`"${file}`), `${file} is in the menu`);
+  }
+  assert.ok(!/prefers-color-scheme:\s*dark/.test(fs.readFileSync(path.join(ROOT, "public/admin/admin.css"), "utf8")), "light only: the couple asked for no dark mode");
+  // Bug: phones hide the sidebar, and with it the only Sign out, Playground and website links.
+  const phone = js.slice(js.indexOf("function phoneMenu"), js.indexOf("function applyLinkParams"));
+  for (const want of ["signOut", "Open the website", "bottom.map"]) assert.ok(phone.includes(want), `phone menu has ${want}`);
+  assert.ok(js.includes("phoneMenu(user, BOTTOM.filter("), "the toolbar shows it, with Setup and Playground only for those who have them");
+  const settings = fs.readFileSync(path.join(ROOT, "public/admin/settings.html"), "utf8");
+  for (const id of ["drive", "gmail", "guest-count", "users"]) assert.ok(settings.includes(`id="${id}"`), `#${id} still opens its card`);
+});
+
 
 /* ------------------------------------------------------------------------- runner -- */
 let failed = 0;

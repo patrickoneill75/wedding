@@ -74,24 +74,51 @@ export function setMsg(node, text, kind = "") {
   node.className = `msg ${kind}`;
 }
 
-// [file, label, page key, in the top bar]. "admin" pages are for admins only; the rest
-// can be given to a user in Settings > Users (PAGES in src/auth.js). Reports isn't in
-// the top bar: the Guests and Vendors pages open it with "Run a report".
-const PAGES = [
-  ["index.html", "Dashboard", "dashboard", true],
-  ["expenses.html", "Expenses", "expenses", true],
-  ["vendors.html", "Vendors", "vendors", true],
-  ["guests.html", "Guests", "guests", true],
-  ["seating.html", "Seating", "seating", true],
-  ["runofshow.html", "Run of show", "runofshow", true],
-  ["communications.html", "Communications", "communications", true],
-  ["website.html", "Website", "website", true],
-  ["registry.html", "Registry", "registry", true],
-  ["reports.html", "Reports", "reports", false],
-  ["settings.html", "Settings", "admin", true],
-  // The private finance tool: only for PERSONAL_EMAILS, checked again on the server.
-  ["personal/", "Finances", "personal", true],
+// The control panel's map: five areas in the sidebar, each with tabs, plus Setup and
+// Playground at the bottom. A tab is [href, label, page key]; "admin" is for admins only,
+// the rest can be given to a user in Setup > People (PAGES in src/auth.js). An area shows
+// only the tabs its viewer has, and disappears when they have none.
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  guests: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
+  money: '<rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19M6.5 15h4"/>',
+  day: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 14h4"/>',
+  website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
+  setup: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  playground: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+};
+export const AREAS = [
+  { id: "home", label: "Home", tabs: [["index.html", "Home", "dashboard"]] },
+  { id: "guests", label: "Guests", reports: true, tabs: [
+    ["guests.html", "List", "guests"],
+    ["communications.html?tab=rsvp", "RSVPs", "communications"],
+    ["communications.html", "Emails", "communications"],
+  ] },
+  { id: "money", label: "Money", reports: true, tabs: [
+    ["budget.html", "Budget", "dashboard"],
+    ["expenses.html", "Expenses", "expenses"],
+    ["vendors.html", "Vendors", "vendors"],
+    ["settings.html?part=budget", "Budget settings", "admin"],
+  ] },
+  { id: "day", label: "The day", reports: true, tabs: [
+    ["runofshow.html", "Run of show", "runofshow"],
+    ["seating.html", "Seating", "seating"],
+  ] },
+  { id: "website", label: "Website", tabs: [
+    ["website.html", "Pages", "website"],
+    ["registry.html", "Registry", "registry"],
+    ["settings.html?part=guide", "Things to Do", "admin"],
+  ] },
 ];
+const BOTTOM = [
+  { id: "setup", label: "Setup", tabs: [["settings.html", "Setup", "admin"]] },
+  // The private finance tool lives behind Playground: only for PERSONAL_EMAILS, checked
+  // again on the server for every finance page and route.
+  { id: "playground", label: "Playground", tabs: [["playground.html", "Playground", "personal"]] },
+];
+// Reports isn't an area: the Reports button on Guests, Money and The day opens it.
+const LOOSE = [["reports.html", "Reports", "reports"]];
 
 /** Whether `user` may open the page with this key ("reports", "admin", ...). */
 export const canSee = (user, key) => {
@@ -99,9 +126,48 @@ export const canSee = (user, key) => {
   return user.role === "admin" || (key !== "admin" && user.pages.includes(key));
 };
 
+const icon = (name, size = 20) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "aria-hidden": "true" })) svg.setAttribute(k, v);
+  svg.innerHTML = ICONS[name]; // a constant above, never page data
+  return svg;
+};
+
+/** The tab this address is: the one whose file matches and whose ?query is all present. */
+function findTab(active) {
+  // The finance tool sits under Playground.
+  if (active === "personal/") active = "playground.html";
+  const params = new URLSearchParams(location.search);
+  let best = null;
+  for (const area of [...AREAS, ...BOTTOM]) {
+    for (const tab of area.tabs) {
+      const [file, query = ""] = tab[0].split("?");
+      if (file !== active) continue;
+      const need = [...new URLSearchParams(query)];
+      if (!need.every(([k, v]) => params.get(k) === v)) continue;
+      if (!best || need.length > best.need) best = { area, tab, need: need.length };
+    }
+  }
+  return best;
+}
+
+// Glass, Tinted or Solid (Setup > Appearance), kept on this device.
+export const APPEARANCES = [["glass", "Glass", "See-through bars and menus. The default."], ["tinted", "Tinted", "Mostly solid. Easier to read."], ["solid", "Solid", "No see-through at all."]];
+export function setAppearance(value) {
+  if (value === "glass") localStorage.removeItem("glass");
+  else localStorage.setItem("glass", value);
+  applyAppearance();
+}
+function applyAppearance() {
+  const v = localStorage.getItem("glass");
+  if (v === "tinted" || v === "solid") document.documentElement.dataset.glass = v;
+  else delete document.documentElement.dataset.glass;
+}
+applyAppearance();
+
 /**
- * Render the top bar and confirm the session. Resolves to the signed-in user. Someone
- * without access to this page is sent to the first page they have.
+ * Draw the sidebar, the area toolbar and the phone tab bar, and confirm the session.
+ * Resolves to the signed-in user. Someone without this page goes to the first they have.
  */
 export async function initPage(active) {
   // Any action that fails without its own message says so, rather than look stuck.
@@ -110,54 +176,159 @@ export async function initPage(active) {
   });
   const bar = document.getElementById("topbar");
   const me = await api("/api/auth/me");
-  const mine = PAGES.filter(([, , key]) => canSee(me.user, key));
-  const here = PAGES.find(([href]) => href === active);
-  if (here && !canSee(me.user, here[2])) {
-    if (mine.length) location.replace(`/admin/${mine[0][0]}`);
+  const user = me.user;
+  const visible = (area) => area.tabs.filter(([, , key]) => canSee(user, key));
+  const first = [...AREAS, ...BOTTOM].map(visible).flat().concat(LOOSE.filter(([, , key]) => canSee(user, key)))[0];
+  const here = findTab(active);
+  const loose = LOOSE.find(([file]) => file === active);
+  const key = here ? here.tab[2] : loose?.[2];
+  if (key && !canSee(user, key)) {
+    if (first) location.replace(`/admin/${first[0]}`);
     else document.querySelector(".wrap").replaceChildren(h("div", { class: "card" }, h("h2", {}, "No pages yet"),
-      h("p", { class: "desc" }, `You're signed in as ${me.user.email}, but no pages have been given to you yet. Ask Patrick or Kaitlyn.`),
-      h("button", { onclick: async () => {
-        await api("/api/auth/logout", { method: "POST" });
-        location.href = "/admin/login.html";
-      } }, "Sign out")));
+      h("p", { class: "desc" }, `You're signed in as ${user.email}, but no pages have been given to you yet. Ask Patrick or Kaitlyn.`),
+      h("button", { onclick: signOut }, "Sign out")));
     // Never resolve: the page's own script stops here, without an error in the console.
     return new Promise(() => {});
   }
-  bar.replaceChildren(
-    h("span", { class: "brand" }, "Wedding planner"),
-    h(
-      "nav",
-      {},
-      // Reports is reached from Guests and Vendors; someone given Reports without either
-      // gets it in the bar.
-      mine.filter(([, , key, inNav]) => inNav || (key === "reports" && !canSee(me.user, "guests") && !canSee(me.user, "vendors"))).map(([href, label]) => h("a", { href: `/admin/${href}`, class: href === active ? "active" : "" }, label))
-    ),
-    h(
-      "span",
-      { class: "who" },
-      h("span", {}, me.user.email),
-      h("a", { class: "btn small", href: "/", target: "_blank", rel: "noopener" }, "Website ↗"),
-      h("a", { class: "btn small", href: "/rsvp/", target: "_blank", rel: "noopener" }, "RSVP page ↗"),
-      h(
-        "button",
-        {
-          class: "link",
-          onclick: async () => {
-            await api("/api/auth/logout", { method: "POST" });
-            location.href = "/admin/login.html";
-          },
-        },
-        "Sign out"
-      )
-    )
-  );
-  return me.user;
+
+  const areaLink = (area, cls = "") => {
+    const tabs = visible(area);
+    if (!tabs.length) return null;
+    return h("a", { href: `/admin/${tabs[0][0]}`, class: cls, "aria-current": here?.area === area ? "page" : null }, icon(area.id), area.label);
+  };
+  document.body.classList.add("shell");
+  document.body.prepend(h("nav", { class: "sidebar glass thick", "aria-label": "Control panel" },
+    h("div", { class: "brand" }, h("b", {}, "Patrick & Kaitlyn"), h("span", {}, "Wedding planner")),
+    AREAS.map((a) => areaLink(a)),
+    h("div", { class: "grow" }),
+    BOTTOM.map((a) => areaLink(a)),
+    h("div", { class: "who" }, h("span", {}, user.email),
+      h("a", { href: "/", target: "_blank", rel: "noopener" }, "Open the website ↗"),
+      h("button", { class: "link", onclick: signOut }, "Sign out"))));
+  document.body.append(h("nav", { class: "tabbar glass", "aria-label": "Control panel" }, AREAS.map((a) => areaLink(a))));
+
+  // The toolbar: this area's tabs, then search, Reports and New.
+  const tabs = here ? visible(here.area) : [];
+  bar.className = "toolbar";
+  bar.replaceChildren(...[
+    tabs.length > 1 ? h("div", { class: "pillgroup glass tabs-area", role: "tablist" },
+      tabs.map((t) => h("a", { href: `/admin/${t[0]}`, role: "tab", "aria-selected": t === here.tab ? "true" : "false" }, t[1]))) : null,
+    h("span", { class: "grow" }),
+    searchBox(),
+    here?.area.reports && canSee(user, "reports") ? h("div", { class: "pillgroup glass" }, h("a", { href: "/admin/reports.html" }, "Reports")) : null,
+    newMenu(user),
+    phoneMenu(user, BOTTOM.filter((a) => visible(a).length)),
+  ].filter(Boolean));
+  addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      document.getElementById("globalSearch")?.focus();
+    }
+  });
+  return user;
+}
+
+export async function signOut() {
+  await api("/api/auth/logout", { method: "POST" });
+  location.href = "/admin/login.html";
+}
+
+/** A menu that opens under its trigger and closes on Escape or a click elsewhere. */
+function dropdown(anchor, build) {
+  let menu = null;
+  const close = () => { menu?.remove(); menu = null; document.removeEventListener("click", outside, true); };
+  const outside = (ev) => { if (!anchor.contains(ev.target)) close(); };
+  const open = (items) => {
+    close();
+    menu = h("div", { class: "menu glass thick", role: "menu" }, items);
+    anchor.append(menu);
+    document.addEventListener("click", outside, true);
+  };
+  anchor.addEventListener("keydown", (ev) => { if (ev.key === "Escape") close(); });
+  return { open, close, get isOpen() { return Boolean(menu); }, build };
+}
+
+function searchBox() {
+  const input = h("input", { type: "search", id: "globalSearch", placeholder: "Search guests, vendors, expenses", "aria-label": "Search everything", autocomplete: "off" });
+  const box = h("label", { class: "searchbox glass anchor" }, icon("search", 16), input, h("kbd", {}, /Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K"));
+  const dd = dropdown(box);
+  let timer = null;
+  let seq = 0;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) return dd.close();
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      const { results } = await api(`/api/admin/search?q=${encodeURIComponent(q)}`);
+      if (mine !== seq) return;
+      dd.open(results.length
+        ? results.map((r) => h("a", { href: r.href, role: "menuitem" }, r.label, h("small", {}, [r.kind, r.detail].filter(Boolean).join(" · "))))
+        : [h("div", { class: "note" }, "Nothing matches.")]);
+    }, 200);
+  });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") box.querySelector(".menu a")?.click();
+  });
+  return box;
+}
+
+function newMenu(user) {
+  const items = [
+    ["guests", "Household", "/admin/guests.html?new=1"],
+    ["expenses", "Expense", "/admin/expenses.html?new=1"],
+    ["vendors", "Vendor", "/admin/vendors.html?new=1"],
+    ["runofshow", "Run of show step", "/admin/runofshow.html?new=1"],
+    ["communications", "Guest email", "/admin/communications.html?new=1"],
+  ].filter(([key]) => canSee(user, key));
+  if (!items.length) return null;
+  const wrap = h("div", { class: "anchor" });
+  const dd = dropdown(wrap);
+  wrap.append(h("button", { class: "pillgroup glass", style: "height:40px;padding:0 16px;font-weight:600", "aria-haspopup": "menu",
+    onclick: () => (dd.isOpen ? dd.close() : dd.open(items.map(([, label, href]) => h("a", { href, role: "menuitem" }, label)))) }, "+ New"));
+  return wrap;
+}
+
+/**
+ * Phones hide the sidebar, so this menu holds what only the sidebar has: Setup and
+ * Playground (for those who have them), the website and Sign out.
+ */
+function phoneMenu(user, bottom) {
+  const wrap = h("div", { class: "anchor only-phone" });
+  const dd = dropdown(wrap);
+  const items = () => [
+    ...bottom.map((a) => h("a", { href: `/admin/${a.tabs[0][0]}`, role: "menuitem" }, a.label)),
+    h("a", { href: "/", target: "_blank", rel: "noopener", role: "menuitem" }, "Open the website ↗"),
+    h("a", { href: "#", role: "menuitem", onclick: (ev) => { ev.preventDefault(); signOut(); } }, "Sign out", h("small", {}, user.email)),
+  ];
+  wrap.append(h("button", { class: "pillgroup glass", style: "height:40px;padding:0 12px", "aria-label": "More", "aria-haspopup": "menu",
+    onclick: () => (dd.isOpen ? dd.close() : dd.open(items())) }, icon("setup", 18)));
+  return wrap;
+}
+
+/**
+ * Act on links from search and the New menu, once the page's own script is ready:
+ * ?q= fills the page's search box, ?new=1 presses its add button ([data-new]).
+ */
+export function applyLinkParams() {
+  const params = new URLSearchParams(location.search);
+  const q = params.get("q");
+  const box = document.getElementById("search");
+  if (q && box) {
+    box.value = q;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  if (params.get("new") === "1") {
+    params.delete("new");
+    history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
+    document.querySelector("[data-new]")?.click();
+  }
 }
 
 /** Open a modal dialog. `build(close)` returns the body. Resolves when closed. */
-export function openDialog(title, build, { actions = [] } = {}) {
+export function openDialog(title, build, { actions = [], sheet = document.body.dataset.sheets === "1" } = {}) {
   return new Promise((resolve) => {
-    const dialog = h("dialog");
+    const dialog = h("dialog", { class: sheet ? "sheet" : null });
     const close = (value) => {
       dialog.close();
       dialog.remove();

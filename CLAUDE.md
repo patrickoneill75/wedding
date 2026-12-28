@@ -33,17 +33,17 @@
    household's guests who said no and the registry link, and only tags that household.
    The registry page and its API show items and totals only, never a giver's name or email.
 
-9. The home page copies the Zola site (`src/site.js`). Zola's class names are generated
-   and change on every Zola deploy, so the clean-up never relies on them: it finds the
-   footer by its text, the countdown by `data-testid`, and its own phone menu shows
-   whenever the site's menu links are hidden in the browser. When something can't be
-   found, the page is still copied and Settings shows a warning. Never copy real Zola
-   pages into the repo; tests use a made-up page. Zola answers 403 to Cloudflare's
-   servers, so the fetching and cleaning run on GitHub (`scripts/zola_refresh.mjs`) and
-   the Worker only stores what `/api/site/ingest` receives. Keep `buildSite()` free of
-   database and Worker-only APIs so it keeps running in plain Node. Each copy also saves
-   a shell (an inner page cut off after its menu, site_pages `_shell`) that frames our
-   Things to Do page; it's never served as a page of its own.
+9. **The control panel shell** (`public/admin/admin.js`): a sidebar of areas (`AREAS`:
+   Home, Guests, Money, The day, Website; then Setup and Playground), each area's pages as
+   tabs in the toolbar, and a bottom tab bar on phones. An area shows only the tabs a
+   person's pages allow. Light only: the couple asked for no dark mode. Glass (blur) is
+   only on the sidebar, toolbar, menus and tab bar; content stays opaque, and the
+   Appearance setting (Glass, Tinted, Solid) plus reduced-transparency fall back to
+   solid. Setup, Budget settings and Things to Do are parts of `settings.html` (`?part=`),
+   so decision 7 still points at one file. The search box (`/api/admin/search`) is the
+   one admin route outside `ROUTE_PAGES`: anyone signed in may call it, it looks only in
+   the pages that person has, and it returns names, never amounts. Playground
+   (`playground.html`) is for `PERSONAL_EMAILS` only and links to the finance tool.
 
 10. **Who signs in**: the owners in `ADMIN_EMAILS` (always admins), plus the `users` table
     (admin, or user with a list of pages). Every `/api/admin/*` route belongs to a page in
@@ -64,14 +64,14 @@
     `application/ics` and go only to guests who haven't declined (`eventsFor`). An email's `title` is a name for
     admins on the Communications page; it never goes into an email (a test checks).
 
-12. **The coded website** (`src/website.js`) remakes the Zola site page for page, at the
-    sizes measured from it; it replaces the Zola copy once `settings.web_live` is on (the
-    Website page's switch), and until then previews at `/_new/` for the Website page only.
-    Its words are in `src/website_content.js` and its photos in `public/_site/gallery/`:
-    the couple asked for it all in code, no editor, and these are on their public site
-    anyway. Guest data still never goes there. Radiograph loads from Zola's font server
-    through `/_site/fonts` (its license may not allow a copy in a public repo). The
-    `web_pages` and `web_photos` tables (migration 22) are no longer used.
+12. **The website** (`src/website.js`) is the public site at `/`; nothing about it comes
+    from Zola any more (the copy, its daily GitHub job and the font proxy are gone, and a
+    test checks that serving the site fetches nothing and names no Zola). Its words are
+    in `src/website_content.js` and its photos in `public/_site/gallery/`: the couple
+    asked for it all in code, no editor, and these are on their public site anyway.
+    Guest data still never goes there. Headings use Cormorant Garamond from Google Fonts.
+    The `site_pages`, `web_pages` and `web_photos` tables and the `zola_url` and
+    `web_live` settings are no longer used; the migrations that made them stay as shipped.
 
 13. **The finance tool** (`/admin/personal/`, `src/personal.js`) is for `PERSONAL_EMAILS`
     only, checked in the Worker for the page, its files and every `/api/personal/` route.

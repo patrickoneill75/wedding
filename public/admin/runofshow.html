@@ -50,7 +50,7 @@
     <span class="spacer"></span>
     <a class="btn" href="/dayof/" target="_blank" rel="noopener">Open day-of view ↗</a>
     <button onclick="window.print()">Print</button>
-    <button class="primary" id="addBtn">+ Add step</button>
+    <button class="primary" id="addBtn" data-new>+ Add step</button>
   </div>
   <p class="sub">The day, step by step. Link the vendors, guests, groups and tables each step needs. The coordinator
     follows it on the day-of view and marks steps started and done; you see it here as it happens.</p>
@@ -70,6 +70,7 @@
 </div>
 
 <script type="module">
+import { applyLinkParams } from "/admin/admin.js";
 import { api, initPage, h, openDialog, field, formValues, setMsg, fmtDate } from "/admin/admin.js";
 
 await initPage("runofshow.html");
@@ -369,6 +370,7 @@ await loadLink();
 // The coordinator ticks steps off on the day: keep this page current while it's open
 // (not while a dialog is, so nothing being edited is redrawn).
 setInterval(() => { if (!document.hidden && !document.querySelector("dialog[open]")) load().catch(() => {}); }, 30000);
+applyLinkParams();
 </script>
 </body>
 </html>
