@@ -1767,9 +1767,9 @@ test("website: no dark mode on any guest page", async () => {
   assert.match(fs.readFileSync(path.join(ROOT, "public/_site/site.css"), "utf8"), /color-scheme:only light/);
 });
 
-// Bug: the website's date and venue were typed into the code, so changing them in Setup
+// Bug: the website's date and venue were typed into the code, so changing them in Settings
 // moved the RSVP page and the emails but left the website showing the old ones.
-test("website: the date, venue and address follow Setup, and fall back to the code when blank", async () => {
+test("website: the date, venue and address follow Settings, and fall back to the code when blank", async () => {
   const { env, api } = await codedSite();
   await api("/api/admin/settings", { method: "PUT", body: { wedding_date: "", venue: "", venue_address: "" } });
   const plain = (await call(env, "/")).data;
@@ -3548,6 +3548,9 @@ test("control panel: every page opens in the sidebar shell, and the old Settings
     assert.ok(js.includes(`"${file}`), `${file} is in the menu`);
   }
   assert.ok(!/prefers-color-scheme:\s*dark/.test(fs.readFileSync(path.join(ROOT, "public/admin/admin.css"), "utf8")), "light only: the couple asked for no dark mode");
+  // Asked for: these names, and the registry as an area of its own.
+  for (const label of ['label: "Expenses"', 'label: "The Day Of"', 'label: "Registry"', 'label: "Settings"']) assert.ok(js.includes(label), label);
+  assert.ok(!/label: "(Money|The day|Setup)"/.test(js), "the old names are gone");
   // Bug: phones hide the sidebar, and with it the only Sign out, Playground and website links.
   const phone = js.slice(js.indexOf("function phoneMenu"), js.indexOf("function applyLinkParams"));
   for (const want of ["signOut", "Open the website", "bottom.map"]) assert.ok(phone.includes(want), `phone menu has ${want}`);

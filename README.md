@@ -6,7 +6,7 @@ A Cloudflare Worker with two sides:
   - The wedding website (`/`, `/photo`, `/travel`, `/faq`), coded in `src/website.js`
     with its words in `src/website_content.js`: a glass bar across the top (drop-downs on
     a computer, a menu button on a phone), the gallery, hotels and FAQs, and a footer with
-    a Contact us link. The date, venue, address and contact email come from Setup. One
+    a Contact us link. The date, venue, address and contact email come from Settings. One
     light look, with no dark mode. It needs nothing from any other site but its fonts.
   - The RSVP page at `/rsvp/`, where guests find their name and answer for their
     household.
@@ -145,14 +145,14 @@ See [SETUP.md](SETUP.md) to deploy.
 ## Bringing back the old website design (for Claude)
 
 The design before the glass redesign (Cormorant Garamond, three lines down each side, a
-sliding phone menu) is commit `42a54a7`. If Patrick or Kaitlyn asks for it back:
+sliding phone menu) is commit `5f4df0b`. If Patrick or Kaitlyn asks for it back:
 
-1. Start a branch from the latest `main`. Run `git log --oneline 42a54a7..origin/main` and
+1. Start a branch from the latest `main`. Run `git log --oneline 5f4df0b..origin/main` and
    note anything later than the redesign, so it isn't lost.
 2. If nothing later touched these files, put them back as they were:
 
    ```bash
-   git checkout 42a54a7 -- src/website.js src/website_content.js src/site_common.js src/guide.js src/registry_page.js src/email_html.js src/calc.js src/admin_api.js public/rsvp/index.html public/call/index.html public/admin/website.html public/admin/settings.html public/admin/registry.html tests/worker_test.mjs
+   git checkout 5f4df0b -- src/website.js src/website_content.js src/site_common.js src/guide.js src/registry_page.js src/email_html.js src/calc.js src/admin_api.js public/rsvp/index.html public/call/index.html public/admin/website.html public/admin/settings.html public/admin/registry.html tests/worker_test.mjs
    ```
 
    ```bash
@@ -160,10 +160,10 @@ sliding phone menu) is commit `42a54a7`. If Patrick or Kaitlyn asks for it back:
    ```
 
    If something later did touch them, restore the same way and then put those later
-   changes back by hand. Never restore the whole repo to `42a54a7`.
+   changes back by hand. Never restore the whole repo to `5f4df0b`.
 3. For the old look only, leave `src/calc.js`, `src/admin_api.js` and the three
    `public/admin/` files alone, and keep `weddingFacts` and `lineWithout`: they are what
-   make Setup's date and venue, the page list and hiding a place work.
+   make the date and venue in Settings, the page list and hiding a place work.
 4. No data needs changing. The redesign added two settings (`venue_address`,
    `guide_hidden`) and no tables. The old code ignores both. Registry items kept their icons.
 5. Put CLAUDE.md decisions 9 and 12 and this file's description of the site back to match.

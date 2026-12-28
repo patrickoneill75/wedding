@@ -8,7 +8,7 @@ export const SITE = {
   footer: "Patrick & Kaitlyn",
 };
 
-// The date and place the site shows while Settings (Setup in the control panel) leaves
+// The date and place the site shows while Settings leaves
 // them blank. Read them through weddingFacts in src/site_common.js, never from here.
 export const WEDDING = {
   date: "2027-05-15",
