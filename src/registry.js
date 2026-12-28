@@ -390,7 +390,8 @@ async function checkout(env, request, input) {
   const what = row.kind === "unit" ? `${row.title} (${units} × ${fmtMoney(row.unit_cents)})` : row.title;
   const params = {
     mode: "payment",
-    "payment_method_types[0]": "card",
+    // Cards only (Stripe's newer API refuses the older payment_method_types).
+    "allowed_payment_method_types[0]": "card",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": String(total),
@@ -409,10 +410,13 @@ async function checkout(env, request, input) {
   };
   let session;
   try {
-    session = await stripe(env, "checkout/sessions", { params, idempotency: `registry-gift-${giftId}` });
+    // Unique to this attempt: a gift id can come round again, and Stripe refuses a key
+    // it has seen with other parameters.
+    session = await stripe(env, "checkout/sessions", { params, idempotency: `registry-gift-${giftId}-${crypto.randomUUID()}` });
   } catch (error) {
-    // Nothing was charged: let the hold go.
-    await run(env, "DELETE FROM registry_gifts WHERE id = ?", giftId);
+    // Nothing was charged: let the hold go. Kept as failed, not deleted, so its id
+    // is never handed to the next gift.
+    await run(env, "UPDATE registry_gifts SET status = 'failed' WHERE id = ?", giftId);
     console.error("Stripe checkout failed:", error.message);
     // Guests get a plain apology; the Registry page, and a signed-in admin trying the
     // page, get Stripe's own reason, so a setup problem can be fixed.

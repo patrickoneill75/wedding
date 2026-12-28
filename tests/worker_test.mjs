@@ -3680,7 +3680,9 @@ test("registry: a gift goes to Stripe at the server's price, can't pass what's l
   assert.equal(p.get("line_items[0][price_data][unit_amount]"), "10330", "$100 + $3.30 fee");
   assert.equal(p.get("customer_email"), "maria@example.com");
   assert.equal(p.get("success_url"), "https://www.example-wedding.com/registry?thanks={CHECKOUT_SESSION_ID}");
-  assert.match(sessions[0].headers["idempotency-key"], /^registry-gift-\d+$/);
+  assert.match(sessions[0].headers["idempotency-key"], /^registry-gift-\d+-[0-9a-f-]{36}$/);
+  assert.equal(p.get("allowed_payment_method_types[0]"), "card", "cards only, in the parameter Stripe's current API accepts");
+  assert.equal(p.get("payment_method_types[0]"), null, "Stripe's 2026-09-30 API refuses payment_method_types");
   assert.equal(sessions[1].params.get("line_items[0][price_data][unit_amount]"), "60000", "2 nights × $300, no fee");
   const rows = env.DB.db.prepare("SELECT amount_cents, fee_cents, total_cents, status, session_id, test FROM registry_gifts ORDER BY id").all();
   assert.deepEqual(rows.map((r) => [r.amount_cents, r.fee_cents, r.total_cents, r.status, r.test]), [[10000, 330, 10330, "pending", 1], [60000, 0, 60000, "pending", 1]]);
@@ -3701,7 +3703,14 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   const asAdmin = await withStripe(() => api("/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 5000, name: "A", email: "a@example.com" } }), { fail: true });
   assert.match(asAdmin.result.data.detail, /Stripe answered 401: Invalid API Key/, "a signed-in admin sees Stripe's reason, to fix the setup");
   assert.match((await api("/api/admin/registry")).data.stripe.last_error.message, /Invalid API Key/, "and the Registry page shows it");
-  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts").get().n, 0);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts WHERE status = 'pending'").get().n, 0, "the hold is let go");
+  // Bug: a refused gift was deleted, so the retry got the same id and the same
+  // idempotency key, and Stripe refused the retry as a reused key.
+  const keys = [];
+  await withFetch(async (url, init) => { keys.push(init.headers["idempotency-key"]); return new Response("{}", { status: 400 }); }, async () => { await give(); await give(); });
+  assert.equal(new Set(keys).size, 2, "each attempt sends its own idempotency key");
+  const ids = env.DB.db.prepare("SELECT id FROM registry_gifts ORDER BY id").all().map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length);
   const noKey = await registrySetup({ stripe: false });
   await noKey.api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   assert.equal((await call(noKey.env, "/api/public/registry/checkout", { method: "POST", body: { item_id: noKey.items[0].id, amount: 5000, name: "A", email: "a@example.com" } })).status, 503);
