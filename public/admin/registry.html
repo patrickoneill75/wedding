@@ -120,6 +120,7 @@ function stripeBanner() {
   const s = data.stripe;
   if (!s.mode) return h("div", { class: "banner" }, h("b", {}, "Stripe isn't connected yet. "), "Guests can see the items but can't give until the Stripe keys are added in Cloudflare (STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET). Ask Claude to walk you through it.");
   if (!s.webhook) return h("div", { class: "banner" }, h("b", {}, "Stripe's webhook isn't set up. "), "Payments go through, but gifts won't be marked paid until STRIPE_WEBHOOK_SECRET is added in Cloudflare.");
+  if (s.last_error) return h("div", { class: "banner" }, h("b", {}, `Stripe refused a payment page on ${new Date(s.last_error.at).toLocaleString()}: `), s.last_error.message);
   return null;
 }
 

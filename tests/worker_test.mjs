@@ -3697,7 +3697,10 @@ test("registry: when Stripe refuses, the hold is let go; with no key or while hi
   await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
   const { result } = await withStripe(give, { fail: true });
   assert.equal(result.status, 502);
-  assert.doesNotMatch(result.data.error, /API Key/, "Stripe's reply isn't shown to guests");
+  assert.doesNotMatch(JSON.stringify(result.data), /API Key/, "Stripe's reply isn't shown to guests");
+  const asAdmin = await withStripe(() => api("/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 5000, name: "A", email: "a@example.com" } }), { fail: true });
+  assert.match(asAdmin.result.data.detail, /Stripe answered 401: Invalid API Key/, "a signed-in admin sees Stripe's reason, to fix the setup");
+  assert.match((await api("/api/admin/registry")).data.stripe.last_error.message, /Invalid API Key/, "and the Registry page shows it");
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts").get().n, 0);
   const noKey = await registrySetup({ stripe: false });
   await noKey.api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });

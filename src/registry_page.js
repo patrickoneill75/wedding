@@ -195,7 +195,7 @@ if(dlg){
     if(!/^[^\\s@]+@[^\\s@]+\\.[a-z]{2,}$/i.test(email)){$("give-err").textContent="Please check your email address.";return}
     busy=true;refresh();$("give-pay").textContent="Opening the payment page…";$("give-err").textContent="";
     fetch("/api/public/registry/checkout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({item_id:item.id,amount:amount,units:item.kind==="unit"?units:null,name:name,email:email,note:$("give-note").value,cover_fee:Boolean(D.cover_fee&&$("give-fee").checked)})})
-      .then(function(r){return r.json().then(function(j){if(!r.ok||!j.url)throw new Error(j.error||"Something went wrong. Please try again.");location.href=j.url})})
+      .then(function(r){return r.json().then(function(j){if(!r.ok||!j.url)throw new Error((j.error||"Something went wrong. Please try again.")+(j.detail?" (Only you see this: "+j.detail+")":""));location.href=j.url})})
       .catch(function(err){busy=false;refresh();$("give-err").textContent=err.message});
   });
 }
