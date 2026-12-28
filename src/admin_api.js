@@ -32,8 +32,6 @@
  *   *      users/*                     who can sign in, and their pages (src/users.js), admins only
  *   *      comms/*                     guest emails, the calendar invite, the RSVP page (src/comms.js)
  *   *      registry/*                  the honeymoon registry: items, gifts, its emails (src/registry.js)
- *   GET    site/status                 the Zola copy: address, last check, pages, warnings
- *   POST   site/refresh                fetch the Zola site now ("Refresh from Zola")
  *   GET    drive/status, GET drive/connect, GET drive/folders?parent=,
  *   POST   drive/folder, POST drive/folder/create, POST drive/sync, POST drive/disconnect
  */
@@ -71,7 +69,6 @@ import {
 } from "./google.js";
 import { syncToDrive } from "./sync.js";
 import { importWorkbook } from "./importer.js";
-import { refreshSite, requestGithubRefresh, siteSlug } from "./site.js";
 import { handleSeating, seatsByGuest } from "./seating.js";
 import { handleVendors } from "./vendors.js";
 import { handleReports } from "./reports.js";
@@ -213,11 +210,6 @@ function cleanSettings(input) {
       drinks[key] = asNumber(input.drinks?.[key] ?? DEFAULT_SETTINGS.drinks[key], key.replace(/_/g, " "));
     }
     patch.drinks = drinks;
-  }
-  if (has(input, "zola_url")) {
-    const url = String(input.zola_url || "").trim().replace(/\/+$/, "");
-    if (url && !siteSlug(url)) throw new Error("The Zola address should look like https://www.zola.com/wedding/your-site.");
-    patch.zola_url = url;
   }
   if (has(input, "registry_url")) {
     const url = String(input.registry_url || "").trim();
@@ -587,26 +579,6 @@ export async function handleAdminApi(route, request, env) {
       }
       const summary = await importWorkbook(env, await file.arrayBuffer(), partsToImport, user.email);
       return json({ ok: true, summary });
-    }
-
-    // ---- the public website (copied from Zola) --------------------------------------
-    if (route === "site/status" && method === "GET") {
-      const s = await loadSettings(env);
-      const pages = await all(env, "SELECT path, title, fetched_at, changed_at FROM site_pages ORDER BY path");
-      return json({
-        zola_url: s.zola_url || env.ZOLA_URL || "",
-        status: (await getSetting(env, "_site_status")) || null,
-        pages,
-        via_github: Boolean(env.GH_DISPATCH_TOKEN && env.GITHUB_REPO),
-      });
-    }
-    // With the GitHub setup, GitHub does the fetching (Zola blocks Cloudflare) and this
-    // returns at once with requested: true; Settings then watches for the result.
-    if (route === "site/refresh" && method === "POST") {
-      if (env.GH_DISPATCH_TOKEN && env.GITHUB_REPO) return json({ ok: true, requested: true, status: await requestGithubRefresh(env) });
-      const s = await loadSettings(env);
-      const status = await refreshSite(env, { zolaUrl: s.zola_url || env.ZOLA_URL, rsvpColor: s.rsvp_button_color });
-      return json({ ok: true, status });
     }
 
     // ---- Google Drive ------------------------------------------------------------

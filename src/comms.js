@@ -49,7 +49,7 @@ import { DEFAULT_SETTINGS } from "./calc.js";
 import { sqlValue } from "./importer.js";
 import { buildIcs, cleanEvents, eventsFor, validTimeZone, zonedTime } from "./calendar.js";
 import { DESIGNS, htmlToText, renderEmail, safeHref, sanitizeHtml, textToContent, themeFrom } from "./email_html.js";
-import { RSVP_COLOR } from "./site.js";
+import { RSVP_COLOR, WEB_THEME } from "./site_common.js";
 import { disconnectGmail, gmailStatus, GmailConnectionError, openGmail, sendGmail } from "./gmail.js";
 
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -227,10 +227,9 @@ export function testHousehold(kind) {
   };
 }
 
-/** The wedding website's colors and font, for the wedding design. One query. */
+/** The wedding website's colors and font, for the wedding design. */
 export async function emailTheme(env, settings) {
-  const page = await first(env, "SELECT html FROM site_pages WHERE path = '/'");
-  return themeFrom(page?.html, settings.rsvp_button_color || RSVP_COLOR);
+  return { ...themeFrom("", settings.rsvp_button_color || RSVP_COLOR), ...WEB_THEME };
 }
 
 const originOf = (env, request) => env.PUBLIC_URL || (request ? new URL(request.url).origin : "");

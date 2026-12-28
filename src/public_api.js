@@ -28,7 +28,7 @@
  * Post-wedding call (public/call, a hidden page opened from {call_link} in an email):
  *   GET  call?t=           the names of the household's guests who said no (everyone in
  *                          it when nobody did), whether each already asked, and the
- *                          registry link (Settings', else the Zola site's registry).
+ *                          registry link (Settings', else our registry page once it's shown).
  *                          Names and the ids the form sends back; no
  *                          emails or addresses.
  *   POST call              { t, guests: [id] } tags those guests "post-wedding call". Only
@@ -58,7 +58,6 @@ import { uploadReceipt } from "./google.js";
 import { intakeTurn, payerFor } from "./intake.js";
 import { householdIcs, icsFor, queueAfterRsvp, testHousehold } from "./comms.js";
 import { eventsFor } from "./calendar.js";
-import { siteSlug } from "./site.js";
 import { MENU, SITE } from "./website_content.js";
 import { handleRegistryPublic, registryLive } from "./registry.js";
 
@@ -372,14 +371,13 @@ async function calendarDownload(env, request) {
 const SAMPLE_CALL_GUESTS = [{ id: 1, name: "Jane Sample", requested: false }, { id: 2, name: "John Sample", requested: false }];
 
 /**
- * The registry link from Settings, else our own registry page once guests can see it,
- * else the registry on the Zola site the website copies.
+ * The registry link from Settings, else our own registry page once guests can see it.
+ * With neither, the call page hides its registry button.
  */
 async function registryUrl(env, s) {
   if (s.registry_url) return s.registry_url;
   if (await registryLive(env)) return `${env.PUBLIC_URL || ""}/registry`;
-  const slug = siteSlug(s.zola_url || env.ZOLA_URL);
-  return slug ? `https://www.zola.com/wedding/${slug}/registry` : "";
+  return "";
 }
 
 async function callToken(env, raw) {

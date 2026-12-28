@@ -224,7 +224,8 @@ html { scroll-padding-top: 84px; }
 .tabs-area a { color: var(--text-secondary); }
 .searchbox { border-radius: 999px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; min-width: 260px; color: var(--text-secondary); }
 .searchbox input { border: 0; background: transparent; padding: 0; outline: none; font: 500 14px var(--font); }
-.searchbox kbd { font: 500 11.5px var(--font); color: var(--text-muted); }
+.searchbox kbd { font: 500 11.5px var(--font); color: var(--text-muted); white-space: nowrap; }
+.searchbox input { min-width: 0; flex: 1; }
 .menu { position: absolute; top: calc(100% + 8px); right: 0; min-width: 240px; max-height: 60vh; overflow-y: auto;
   border-radius: var(--r-card); padding: 6px; display: flex; flex-direction: column; z-index: 40;
   transform-origin: top right; animation: pop var(--t-base) var(--spring); }
@@ -243,7 +244,11 @@ html { scroll-padding-top: 84px; }
   .sidebar { display: none; }
   .wrap { padding: 0 16px 64px; }
   .toolbar::before { inset: 0 -16px -24px; }
-  .searchbox { min-width: 0; flex: 1 1 160px; }
+  .searchbox { min-width: 0; flex: 1 1 120px; }
+  .searchbox kbd { display: none; }
+  .toolbar { gap: 8px; }
+  .toolbar .tabs-area { flex: 1 1 100%; overflow-x: auto; }
+  .toolbar .grow { display: none; }
   .only-phone { display: inline-flex !important; }
   .tabbar { display: flex; justify-content: space-between; position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 30;
     border-radius: 999px; padding: 6px; }

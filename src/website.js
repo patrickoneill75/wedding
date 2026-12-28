@@ -1,27 +1,18 @@
 /**
- * The wedding website, coded here instead of copied from Zola. It remakes the Zola site
- * (zola.com/wedding/patrickandkaitlyn2027) page for page, at the same sizes: the words
- * and photos are in src/website_content.js, the look below.
- *
- * Guests keep the Zola copy (src/site.js) until the Website page switches them over
- * (settings.web_live). Until then the coded site is a preview at /_new/ for anyone
- * signed in with the Website page. RSVP, the call page and the control panel are the
- * same either way.
+ * The wedding website. The words and photos are in src/website_content.js, the look
+ * below. RSVP, the call page and the control panel are pages of their own.
  *
  * Pages: / (the names, date, place and countdown), /photo (the gallery), /travel (the
- * hotels), /faq, /things-to-do (our guide, src/guide.js) while Settings publishes it,
- * and /registry (the honeymoon registry, src/registry.js) once the Registry page shows it.
- * The registry is served from here even while guests still see the Zola copy.
+ * hotels), /faq, /things-to-do (our guide, src/guide.js) once the Website page publishes
+ * it, and /registry (the honeymoon registry, src/registry.js) once the Registry page shows it.
  *
- * Control panel routes under /api/admin/website/* (the Website page):
- *   GET    website            whether guests see it, and its pages for the preview links
- *   PUT    website/settings   { live }
+ * Control panel route (the Website page):
+ *   GET    website            its pages, and whether each is in the menu
  */
 
 import { currentUser, json } from "./auth.js";
-import { setSetting } from "./db.js";
 import { loadSettings } from "./store.js";
-import { countdownEnd, RESERVED, RSVP_COLOR } from "./site.js";
+import { countdownEnd, RESERVED, RSVP_COLOR, WEB_THEME } from "./site_common.js";
 import { GUIDE_CSS, guideBody } from "./guide.js";
 import { FAQS, GALLERY, MENU, SITE, TRAVEL, VENUE } from "./website_content.js";
 import { registryForPage, registryLive, stripeMode } from "./registry.js";
@@ -29,15 +20,11 @@ import { REGISTRY_CSS, REGISTRY_SCRIPT, registryBody } from "./registry_page.js"
 
 const escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export const PREVIEW_BASE = "/_new";
-
 /* ------------------------------------------------------------------- routes ---- */
 
 async function overview(env) {
   const s = await loadSettings(env);
   return {
-    live: Boolean(s.web_live),
-    preview: `${PREVIEW_BASE}/`,
     pages: MENU.map((m) => ({ path: `/${m.path}`, label: m.label, shown: !m.guide || Boolean(s.things_to_do_published) })),
   };
 }
@@ -45,26 +32,16 @@ async function overview(env) {
 export async function handleWebsite(parts, method, request, env) {
   const [, section] = parts;
   if (!section && method === "GET") return json(await overview(env));
-  if (section === "settings" && method === "PUT") {
-    let input = {};
-    try {
-      input = (await request.json()) || {};
-    } catch {}
-    if (Object.prototype.hasOwnProperty.call(input, "live")) await setSetting(env, "web_live", input.live === true);
-    return json(await overview(env));
-  }
   return json({ error: "Not found." }, 404);
 }
 
 /* ---------------------------------------------------------------- the look ---- */
 
-// Measured from the Zola site at 1440 px and 390 px wide. Radiograph comes from Zola's
-// font server through /_site/fonts (src/site.js serveFont), as on the copy; Libre
-// Baskerville from Google Fonts. The three lines down each side are drawn here.
+// Sized for 1440 px and 390 px wide. Cormorant Garamond (headings) and Libre Baskerville
+// come from Google Fonts. The three lines down each side are drawn here.
 const CSS = `
-@font-face{font-family:'Radiograph';font-weight:400;font-style:normal;font-display:swap;src:url('/_site/fonts/Radiograph-Regular.otf') format('opentype')}
-:root{--bg:#F5EFE8;--ink:#89645C;--line:#DBBBAA;--button:#89645C;--accent:${RSVP_COLOR};
---display:'Radiograph','Cormorant Garamond',Georgia,serif;--serif:'Libre Baskerville',Georgia,serif;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
+:root{--bg:${WEB_THEME.background};--ink:${WEB_THEME.text};--line:#DBBBAA;--button:#89645C;--accent:${RSVP_COLOR};
+--display:'Cormorant Garamond',Georgia,serif;--serif:'Libre Baskerville',Georgia,serif;--sans:system-ui,-apple-system,'Segoe UI',sans-serif}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body.web{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--serif)}
@@ -301,14 +278,14 @@ function registry(s, extra) {
 const PAGES = { "": home, photo: gallery, travel, faq, "things-to-do": guide, registry };
 
 /**
- * One page of the coded site (`path` one of PAGES' keys, or null for not found). `base`
- * is "" live or PREVIEW_BASE in the preview.
+ * One page of the website (`path` one of PAGES' keys, or null for not found).
+ * `guideHidden`: an admin's preview of Things to Do before it's published.
  */
-export function renderWebPage({ path, s, base = "", preview = false, guideHidden = false, registryShown = false, extra = {} }) {
+export function renderWebPage({ path, s, guideHidden = false, registryShown = false, extra = {} }) {
   const found = path !== null && Object.prototype.hasOwnProperty.call(PAGES, path);
   const menu = MENU.filter((m) => (!m.guide || s.things_to_do_published || (guideHidden && path === m.path))
     && (!m.registry || registryShown || (extra.registryPreview && path === m.path)));
-  const href = (p) => `${base}/${p}`;
+  const href = (p) => `/${p}`;
   const links = menu.map((m) => `<a href="${href(m.path)}"${found && m.path === path ? ' aria-current="page"' : ""}>${escapeHtml(m.label)}</a>`).join("");
   const rsvp = s.rsvp_open ? `<a class="rsvp" href="/rsvp/">RSVP</a>` : "";
   const label = found ? MENU.find((m) => m.path === path)?.label : "Not found";
@@ -324,7 +301,7 @@ export function renderWebPage({ path, s, base = "", preview = false, guideHidden
 <style>${CSS}:root{--accent:${accent}}${path === "things-to-do" ? GUIDE_CSS : ""}${path === "registry" ? REGISTRY_CSS : ""}</style>
 </head><body class="web">
 <a class="skip" href="#main">Skip to the page</a>
-${preview && path !== "registry" ? `<div class="preview-note"><b>Preview of the new website.</b> ${s.web_live ? "Guests see it too." : "Guests still see the Zola copy until you switch them in the control panel's Website page."}${guideHidden ? " Things to Do is hidden from guests until Settings publishes it." : ""}</div>` : ""}
+${guideHidden ? `<div class="preview-note"><b>Preview.</b> Things to Do is hidden from guests until you publish it on the Website page.</div>` : ""}
 <header class="top"><p class="names"><a href="${href("")}">${escapeHtml(SITE.header)}</a></p><nav class="menu" aria-label="Site">${links}${rsvp}</nav></header>
 <button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 ${rsvp ? rsvp.replace('class="rsvp"', 'class="rsvp phone-rsvp"') : ""}
@@ -339,28 +316,20 @@ ${rsvp ? rsvp.replace('class="rsvp"', 'class="rsvp phone-rsvp"') : ""}
 }
 
 /**
- * A page of the coded site, or null to let the request fall through (live mode, for our
- * own paths like /rsvp/). Live: anyone. Preview (/_new/...): signed in with the Website page.
+ * A page of the website, or null to let the request fall through (our own paths like
+ * /rsvp/). Unknown paths get the site's own "not found" page.
  */
-export async function serveWebsite(env, request, { preview = false } = {}) {
+export async function serveWebsite(env, request) {
   const url = new URL(request.url);
-  let path = preview ? url.pathname.slice(PREVIEW_BASE.length) : url.pathname;
-  path = path.replace(/\/index\.html$/, "/").replace(/^\/+|\/+$/g, "");
-  let admin = false;
-  if (preview) {
-    const user = await currentUser(request, env);
-    if (!user || !(user.role === "admin" || user.pages.includes("website"))) return notFound();
-    admin = true;
-  }
+  const path = url.pathname.replace(/\/index\.html$/, "/").replace(/^\/+|\/+$/g, "");
   // Our own paths (the RSVP page, the control panel...) are never pages of the site.
-  if (!preview && path && ((RESERVED.has(path) && path !== "things-to-do") || !/^[a-z0-9-]+$/.test(path))) return null;
+  if (path && ((RESERVED.has(path) && path !== "things-to-do") || !/^[a-z0-9-]+$/.test(path))) return null;
   const s = await loadSettings(env);
   let known = Object.prototype.hasOwnProperty.call(PAGES, path);
   let guideHidden = false;
   if (path === "things-to-do" && !s.things_to_do_published) {
-    // Hidden: a signed-in admin still previews it, as on the Zola copy (src/guide.js).
-    if (!admin) admin = (await currentUser(request, env))?.role === "admin";
-    if (admin) guideHidden = true;
+    // Hidden: a signed-in admin still previews it.
+    if ((await currentUser(request, env))?.role === "admin") guideHidden = true;
     else known = false;
   }
   // The registry: its items and totals, fresh on every visit. While it's hidden, only
@@ -380,16 +349,12 @@ export async function serveWebsite(env, request, { preview = false } = {}) {
   } else {
     registryShown = await registryLive(env);
   }
-  const html = renderWebPage({ path: known ? path : null, s, base: preview ? PREVIEW_BASE : "", preview: preview || guideHidden, guideHidden, registryShown, extra });
-  const fresh = preview || guideHidden || path === "registry";
+  const html = renderWebPage({ path: known ? path : null, s, guideHidden, registryShown, extra });
+  const fresh = guideHidden || path === "registry";
   const headers = {
     "content-type": "text/html; charset=utf-8",
     "x-robots-tag": "noindex",
     "cache-control": fresh ? "private, no-store" : "public, max-age=60",
   };
   return new Response(request.method.toUpperCase() === "HEAD" ? null : html, { status: known ? 200 : 404, headers });
-}
-
-function notFound() {
-  return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }

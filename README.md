@@ -3,11 +3,10 @@
 A Cloudflare Worker with two sides:
 
 - **Public**:
-  - The home page (`/`, `/travel`, …) is a copy of our Zola wedding website, refreshed
-    from Zola once a day (or with **Refresh from Zola** in Settings), with Zola's
-    branding taken off, an RSVP button at the top, and our own footer with a Contact
-    us link (the address is in Settings). Zola blocks Cloudflare's servers, so
-    a GitHub Action (`.github/workflows/zola-refresh.yml`) does the copying.
+  - The wedding website (`/`, `/photo`, `/travel`, `/faq`), coded in `src/website.js`
+    with its words in `src/website_content.js`: the countdown, gallery, hotels and FAQs,
+    an RSVP button at the top, and a footer with a Contact us link (the address is in
+    Setup). It needs nothing from any other site.
   - The RSVP page at `/rsvp/`, where guests find their name and answer for their
     household.
   - The expense form at `/submit` (behind the same Google sign-in, for us and anyone
@@ -59,14 +58,11 @@ A Cloudflare Worker with two sides:
     get a "post-wedding call" tag (a guest filter and an email audience) and a button to
     the registry (its link is in Settings).
   - **Things to Do** (`/things-to-do`): our guide to Indy on the public website, inside
-    the site's own header and menu (a frame each copy of the Zola site saves), every
-    place a link to Google Maps. It stays hidden (guests get a 404)
+    the site's own header and menu, every place a link to Google Maps. It stays hidden (guests get a 404)
     until Settings publishes it; until then admins see a preview. Publishing adds it to
     the site's menu.
-  - **Website**: the wedding website coded here, a page-for-page remake of the Zola site
-    (home with the countdown, gallery, travel, FAQs, and Things to Do once published).
-    Its words are in `src/website_content.js`. It previews at `/_new/` until the Website
-    page switches guests to it; switching back to the Zola copy is one button.
+  - **Website**: the list of the website's pages, each a link to the live page. Its words
+    are in `src/website_content.js`: ask Claude to change them.
   - **Finances** (`/admin/personal/`): a private lifetime money model for the two of you,
     only for the emails in `PERSONAL_EMAILS`. It covers income, taxes, budget, accounts,
     loans, the house, cars, kids and retirement, month by month to 95, with scenarios, what-if
@@ -124,12 +120,11 @@ src/gmail.js       the Gmail connection and the email itself (MIME)
 src/calendar.js    the calendar invite (.ics)
 src/email_html.js  guest emails as HTML: the editor's cleaned tags, the plain-text twin, the designs
 src/sync.js        CSV exports and the Drive sync (cron every 5 minutes)
-src/site.js        the Zola website copy: fetch, clean, store, serve
+src/site_common.js shared by the website, Things to Do and the emails: reserved paths, colors, countdown
 src/guide.js       the Things to Do page (/things-to-do) and its copy
-src/website.js     the coded website and its preview at /_new/ (words: src/website_content.js)
+src/website.js     the wedding website (words: src/website_content.js)
 src/personal.js    the finance tool's server side: the PERSONAL_EMAILS gate and its Drive file
 public/admin/personal/engine.js  the finance model's math (tests: tests/finance_test.mjs)
-scripts/zola_refresh.mjs  runs src/site.js on GitHub and sends the pages to the site
 src/importer.js    one-time import of Wedding_Data.xlsx
 src/xlsx.js        a minimal .xlsx reader (no dependencies)
 src/db.js          D1 schema (self-migrating) and query helpers

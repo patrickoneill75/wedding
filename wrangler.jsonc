@@ -11,16 +11,12 @@
   "assets": {
     "directory": "./public/",
     "binding": "ASSETS",
-    // Every request reaches the Worker first: it serves the copied Zola pages at "/",
-    // "/travel" and so on, and hands everything else to these static files.
+    // Every request reaches the Worker first: it serves the website's pages at "/",
+    // "/travel" and so on (src/website.js), and hands everything else to these static files.
     "run_worker_first": true
   },
 
-  // The Zola wedding website copied onto the home page (Settings can override it), and
-  // the repo whose "Refresh website from Zola" workflow the Settings button starts.
   "vars": {
-    "ZOLA_URL": "https://www.zola.com/wedding/patrickandkaitlyn2027",
-    "GITHUB_REPO": "patrickoneill75/wedding",
     // The site's address: the expense form is always PUBLIC_URL/submit, and
     // patrickandkaitlyn.com redirects here.
     "PUBLIC_URL": "https://www.patrickandkaitlyn.com"
@@ -46,8 +42,6 @@
   // show that a branch builds and starts.
   "previews": {
     "vars": {
-      "ZOLA_URL": "https://www.zola.com/wedding/patrickandkaitlyn2027",
-      "GITHUB_REPO": "patrickoneill75/wedding",
       "PUBLIC_URL": ""
     },
     "d1_databases": [
@@ -61,8 +55,8 @@
 
   // The site's own domain (registered at Hover, DNS on Cloudflare). Cloudflare creates
   // the DNS records and certificates for these on deploy; the domain must already be
-  // active in this Cloudflare account. The workers.dev address keeps working too: the
-  // "Refresh website from Zola" workflow and older expense-form links use it.
+  // active in this Cloudflare account. The workers.dev address keeps working too: older
+  // expense-form links use it.
   "routes": [
     { "pattern": "patrickandkaitlyn.com", "custom_domain": true },
     { "pattern": "www.patrickandkaitlyn.com", "custom_domain": true }

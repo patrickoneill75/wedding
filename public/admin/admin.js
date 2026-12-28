@@ -109,7 +109,6 @@ export const AREAS = [
     ["website.html", "Pages", "website"],
     ["registry.html", "Registry", "registry"],
     ["settings.html?part=guide", "Things to Do", "admin"],
-    ["settings.html?part=zola", "Zola copy", "admin"],
   ] },
 ];
 const BOTTOM = [
@@ -136,6 +135,8 @@ const icon = (name, size = 20) => {
 
 /** The tab this address is: the one whose file matches and whose ?query is all present. */
 function findTab(active) {
+  // The finance tool sits under Playground.
+  if (active === "personal/") active = "playground.html";
   const params = new URLSearchParams(location.search);
   let best = null;
   for (const area of [...AREAS, ...BOTTOM]) {
@@ -209,7 +210,7 @@ export async function initPage(active) {
   // The toolbar: this area's tabs, then search, Reports and New.
   const tabs = here ? visible(here.area) : [];
   bar.className = "toolbar";
-  bar.replaceChildren(
+  bar.replaceChildren(...[
     tabs.length > 1 ? h("div", { class: "pillgroup glass tabs-area", role: "tablist" },
       tabs.map((t) => h("a", { href: `/admin/${t[0]}`, role: "tab", "aria-selected": t === here.tab ? "true" : "false" }, t[1]))) : null,
     h("span", { class: "grow" }),
@@ -217,7 +218,7 @@ export async function initPage(active) {
     here?.area.reports && canSee(user, "reports") ? h("div", { class: "pillgroup glass" }, h("a", { href: "/admin/reports.html" }, "Reports")) : null,
     newMenu(user),
     canSee(user, "admin") ? h("a", { class: "pillgroup glass only-phone", href: "/admin/settings.html", "aria-label": "Setup", style: "height:40px;padding:0 12px" }, icon("setup", 18)) : null,
-  );
+  ].filter(Boolean));
   addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
       ev.preventDefault();
@@ -227,7 +228,7 @@ export async function initPage(active) {
   return user;
 }
 
-async function signOut() {
+export async function signOut() {
   await api("/api/auth/logout", { method: "POST" });
   location.href = "/admin/login.html";
 }
