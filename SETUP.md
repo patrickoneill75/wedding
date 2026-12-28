@@ -96,7 +96,8 @@ reports whether each secret is set, never its value.
 3. **Settings → Google Drive → Log in with Google to connect Drive**, then **Pick a folder**
    (or create one). The first sync runs right away. After that it runs every five
    minutes whenever something changed, and **Sync now** forces one.
-4. **Settings → Wedding details**: names, date and venue. The RSVP deadline, whether RSVPs
+4. **Settings → Wedding details**: names, date, venue and its address (the website, the
+   RSVP page and the emails all use them). The RSVP deadline, whether RSVPs
    are open, and the RSVP page's wording are in **Communications → RSVP page**.
 5. **The expense form** is `https://www.patrickandkaitlyn.com/submit`: save it on both of your
    phones. It asks for the same Google sign-in as the control panel the first time, and

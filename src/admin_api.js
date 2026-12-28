@@ -77,6 +77,7 @@ import { handleUsers } from "./users.js";
 import { handleWebsite } from "./website.js";
 import { handleComms } from "./comms.js";
 import { handleRegistry } from "./registry.js";
+import { PLACES } from "./guide.js";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -178,7 +179,7 @@ function cleanSettings(input) {
     if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number of zero or more.`);
     return n;
   };
-  for (const key of ["couple_names", "venue", "rsvp_intro"]) if (has(input, key)) patch[key] = String(input[key] ?? "").slice(0, 2000);
+  for (const key of ["couple_names", "venue", "venue_address", "rsvp_intro"]) if (has(input, key)) patch[key] = String(input[key] ?? "").slice(0, 2000);
   for (const key of ["wedding_date", "rsvp_deadline"]) {
     if (has(input, key)) {
       const v = String(input[key] ?? "").trim();
@@ -188,6 +189,11 @@ function cleanSettings(input) {
   }
   if (has(input, "rsvp_open")) patch.rsvp_open = Boolean(bool(input.rsvp_open));
   if (has(input, "things_to_do_published")) patch.things_to_do_published = Boolean(bool(input.things_to_do_published));
+  if (has(input, "guide_hidden")) {
+    // Places left off Things to Do: only ones the guide has.
+    if (!Array.isArray(input.guide_hidden)) throw new Error("guide_hidden must be a list of places.");
+    patch.guide_hidden = [...new Set(input.guide_hidden)].filter((key) => typeof key === "string" && Object.hasOwn(PLACES, key));
+  }
   if (has(input, "tax_rate")) {
     patch.tax_rate = asNumber(input.tax_rate, "Tax rate");
     if (patch.tax_rate > 1) throw new Error("Tax rate is a fraction (7% is 0.07).");

@@ -24,7 +24,7 @@
   <p class="sub">Your wedding website. Its words and photos live in the code: ask Claude to change them.</p>
   <div class="card">
     <h2>Pages</h2>
-    <p class="desc">Each opens on the live site. Things to Do shows in the menu once it's published (Website, Things to Do).</p>
+    <p class="desc">Each opens on the live site. Things to Do shows in the menu once it's published (Website, Things to Do), and Registry once you show it to guests (its own page).</p>
     <ul class="pagelist" id="pages"></ul>
   </div>
 </div>
@@ -36,10 +36,13 @@ await initPage("website.html");
 const data = await api("/api/admin/website");
 
 function render() {
-  document.getElementById("pages").replaceChildren(...data.pages.map((p) =>
+  // RSVP is a page of its own, open or closed from Communications.
+  const pages = [...data.pages, { path: "/rsvp/", label: "RSVP", rsvp: true }];
+  document.getElementById("pages").replaceChildren(...pages.map((p) =>
     h("li", {},
       h("b", {}, p.label), h("code", {}, p.path),
-      p.shown ? null : h("span", { class: "pill" }, "Hidden until published"),
+      h("span", { class: `pill ${p.shown || (p.rsvp && data.rsvp_open) ? "paid" : ""}` },
+        p.rsvp ? (data.rsvp_open ? "Open: guests can reply" : "Closed: no RSVP button on the site") : p.shown ? "Guests can see it" : "Hidden"),
       h("span", { class: "spacer" }),
       h("a", { class: "btn", href: p.path, target: "_blank", rel: "noopener" }, "Open ↗"))));
 }

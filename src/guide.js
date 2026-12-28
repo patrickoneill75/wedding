@@ -6,101 +6,113 @@
  * Once it's published, the website's menu links to it. src/website.js serves it, with
  * the site's header, menu and footer around it.
  *
- * The copy is below: in each line, [Name](key) links the name to that place on Google
- * Maps (PLACES); `short` is a section's name in the row of links at the top.
+ * The copy is below. In each line, [Name](key) names a place: PLACES has its Google Maps
+ * link and src/guide_spots.js its pin on the map. A line that names two places is
+ * `{ text, without }`: `without[key]` is what it says once that place is hidden (Settings'
+ * guide_hidden, on the Things to Do page of the control panel).
+ *
+ * The list works without JavaScript. public/_site/guide.js adds the tabs and the map.
  */
 
-const GUIDE_TITLE = "Things to Do";
-const SUBTITLE = "Kaitlyn and Patrick's guide to Indy";
-const CITY = "Indianapolis";
+import { CHECK_SPOTS, LABELS, SPOTS, toMap, UNIT, VENUE_SPOT } from "./guide_spots.js";
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const anchor = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const LINK = /\[([^\]]+)\]\(([a-z0-9-]+)\)/g;
 
-/** One line of the guide as HTML: text escaped, [Name](key) a link to the place's map. */
-export function guideLine(line) {
-  let out = "";
-  let last = 0;
-  for (const m of line.matchAll(/\[([^\]]+)\]\(([a-z0-9-]+)\)/g)) {
-    out += escapeHtml(line.slice(last, m.index));
-    const url = Object.hasOwn(PLACES, m[2]) ? PLACES[m[2]] : null;
-    out += url ? `<a class="place" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(m[1])}</a>` : escapeHtml(m[1]);
-    last = m.index + m[0].length;
-  }
-  return out + escapeHtml(line.slice(last));
+// The tabs over the map, and the sections (below, by `short`) in each.
+export const TABS = [
+  { id: "start", label: "Start here", sections: ["Welcome", "Neighborhoods"] },
+  { id: "coffee", label: "Coffee", sections: ["Coffee"] },
+  { id: "breakfast", label: "Breakfast", sections: ["Breakfast"] },
+  { id: "drinks", label: "Drinks", sections: ["Drinks"] },
+  { id: "eat", label: "Eat", sections: ["Where to eat"] },
+  { id: "beyond", label: "Beyond eating", sections: ["Beyond eating"] },
+];
+
+/** The places a line names, as [{ name, key }]. */
+export const placesIn = (line) => [...line.matchAll(LINK)].map((m) => ({ name: m[1], key: m[2] }));
+
+/** One line of the guide as HTML: text escaped, each place's name in bold. */
+export const guideLine = (line) => line.split(LINK)
+  .map((part, i) => (i % 3 === 0 ? escapeHtml(part) : i % 3 === 1 ? `<strong>${escapeHtml(part)}</strong>` : "")).join("");
+
+/** What a line says with the `hidden` places left out, or null once none of its places are left. */
+export function lineWithout(item, hidden) {
+  const text = item.text || item;
+  const all = placesIn(text);
+  const gone = all.filter((p) => hidden.has(p.key));
+  if (!gone.length) return text;
+  return gone.length < all.length ? item.without[gone[0].key] : null;
 }
 
-const longDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))
-  ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
-  : "");
+/** The sections with the hidden places left out, and no empty groups. */
+function sectionsWithout(hidden) {
+  return SECTIONS.map((s) => ({
+    ...s,
+    groups: s.groups.map((g) => ({ ...g, items: g.items.map((i) => lineWithout(i, hidden)).filter(Boolean) })).filter((g) => g.items.length),
+  }));
+}
 
-// Every rule is under .wm-guide, so nothing here restyles the website around it. The
-// website sets the colors and heading font (--wm-text, --wm-font; src/website.js).
-export const GUIDE_CSS = `
-html{scroll-behavior:smooth;scroll-padding-top:calc(var(--wm-bar,0px) + 64px)}
-.wm-guide{max-width:680px;margin:0 auto;padding:8px 16px 40px;color:var(--wm-text,#3d3833);font:16.5px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left}
-.wm-guide *{box-sizing:border-box}
-.wm-guide .g-head{text-align:center;margin:0 0 24px}
-.wm-guide .eyebrow{font-size:12px;letter-spacing:.22em;text-transform:uppercase;opacity:.7}
-.wm-guide h1{font:400 clamp(38px,9vw,56px)/1.08 var(--wm-font,Georgia,serif);margin:12px 0 10px;color:inherit;letter-spacing:normal;text-transform:none}
-.wm-guide .sub{font:italic 400 19px/1.4 var(--wm-font,Georgia,serif);margin:0;opacity:.85}
-.wm-guide .tip{font-size:14px;opacity:.7;margin:14px 0 0}
-.wm-guide .jump{position:sticky;top:var(--wm-bar,0px);z-index:2;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;margin:0 -16px 8px;background:var(--wm-bg,#fff);border-bottom:1px solid rgba(127,127,127,.25);scrollbar-width:none}
-.wm-guide .jump::-webkit-scrollbar{display:none}
-@media (min-width:840px){.wm-guide .jump{flex-wrap:wrap;justify-content:center;overflow:visible;gap:6px;margin:0 -60px 8px}.wm-guide .jump a{font-size:13.5px;padding:5px 11px}}
-.wm-guide .jump a{flex:none;color:inherit;text-decoration:none;font-size:14px;padding:6px 14px;border:1px solid rgba(127,127,127,.3);border-radius:999px;white-space:nowrap}
-.wm-guide .jump a:hover{background:rgba(127,127,127,.1)}
-.wm-guide section{padding:28px 0 4px}
-.wm-guide h2{font:400 30px/1.2 var(--wm-font,Georgia,serif);margin:0 0 10px;color:inherit;letter-spacing:normal;text-transform:none}
-.wm-guide h3{font:600 12.5px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.16em;text-transform:uppercase;margin:24px 0 6px;opacity:.75;color:inherit}
-.wm-guide p,.wm-guide li{color:inherit}
-.wm-guide p{margin:0 0 10px}
-.wm-guide .lead{opacity:.85}
-.wm-guide ul{list-style:none;margin:0;padding:0}
-.wm-guide li{padding:11px 0;margin:0;border-bottom:1px solid rgba(127,127,127,.2)}
-.wm-guide li:last-child{border-bottom:0}
-.wm-guide a.place{color:inherit;font-weight:650;text-decoration:underline;text-decoration-color:var(--wm-accent);text-decoration-thickness:2px;text-underline-offset:3px}
-.wm-guide a.place:hover{color:var(--wm-accent)}
-.wm-guide .start{background:rgba(127,127,127,.08);border-radius:14px;padding:4px 18px 6px;margin:18px 0 6px}
-.wm-guide .start h3{margin-top:16px}
-.wm-guide .preview{background:#fff4d6;color:#5a4300;border:1px solid #f0d27a;border-radius:12px;padding:12px 16px;margin:16px 0 0;font-size:14px}
-.wm-guide .top{display:inline-block;margin:28px 0 0;color:inherit;opacity:.7;font-size:14px}`;
-const GUIDE_SCRIPT = `(function(){var r=document.documentElement,b=document.querySelector(".wm-rsvp-bar"),g=document.querySelector(".wm-guide"),GAP=36;
-function seen(e){var s=getComputedStyle(e);if(s.visibility==="hidden"||s.display==="none"||Number(s.opacity)===0)return null;var x=e.getBoundingClientRect();return x.width>0&&x.height>0?x:null}
-function headerBottom(){var low=null;[].forEach.call(document.body.querySelectorAll("*"),function(e){
-if(e.closest(".wm-guide,.wm-rsvp-bar,.wm-footer,script,style,noscript,head"))return;
-var img=/^(IMG|SVG|PICTURE|VIDEO|CANVAS)$/i.test(e.tagName);if(!img&&e.children.length)return;
-var x=seen(e);if(!x)return;
-if(!img&&!e.textContent.trim()){var st=getComputedStyle(e),clear=/rgba\\(0, 0, 0, 0\\)|transparent/;
-if(clear.test(st.backgroundColor)&&st.backgroundImage==="none"&&!parseFloat(st.borderTopWidth)&&!parseFloat(st.borderBottomWidth))return}
-if(low===null||x.bottom>low)low=x.bottom});return low}
-function tighten(){if(!g)return;g.style.marginTop="";var low=headerBottom(),first=g.firstElementChild;if(low===null||!first)return;
-var extra=first.getBoundingClientRect().top-low-GAP;if(extra>0)g.style.marginTop=(-extra)+"px"}
-function fit(){r.style.setProperty("--wm-bg",getComputedStyle(document.body).backgroundColor);
-r.style.setProperty("--wm-bar",(b&&getComputedStyle(b).display!=="none"?b.offsetHeight:0)+"px");tighten()}
-fit();addEventListener("resize",fit);addEventListener("load",fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit)})();`;
+function entry(line) {
+  const found = placesIn(line);
+  const which = (p) => (found.length > 1 ? ` to ${escapeHtml(p.name)}` : `<span class="sr"> to ${escapeHtml(p.name)}</span>`);
+  return `<li class="ent"><p>${guideLine(line)}</p><div class="act">`
+    + found.filter((p) => Object.hasOwn(SPOTS, p.key)).map((p) => `<button type="button" data-spot="${p.key}">${found.length > 1 ? `${escapeHtml(p.name)} on the map` : `Show on map<span class="sr">: ${escapeHtml(p.name)}</span>`}</button>`).join("")
+    + found.map((p) => `<a class="place" data-place="${p.key}" href="${escapeHtml(PLACES[p.key])}" target="_blank" rel="noopener">Directions${which(p)}</a>`).join("")
+    + `</div></li>`;
+}
 
-/** The page's content (inside .wm-guide). `preview` adds the banner an admin sees while it's hidden. */
-export function guideBody({ weddingDate = "", preview = false }) {
-  const when = [longDate(weddingDate), CITY].filter(Boolean).join(" · ");
-  const jump = SECTIONS.map((s) => `<a href="#${anchor(s.title)}">${escapeHtml(s.short || s.title)}</a>`).join("");
-  const sections = SECTIONS.map((s) => {
-    const groups = s.groups.map((g) => {
-      const start = /^Short on time/.test(g.title || "");
-      return `<div class="group${start ? " start" : ""}">`
-        + (g.title ? `<h3>${escapeHtml(g.title)}</h3>` : "")
-        + (g.intro ? `<p class="lead">${guideLine(g.intro)}</p>` : "")
-        + `<ul>${g.items.map((item) => `<li>${guideLine(item)}</li>`).join("")}</ul></div>`;
-    }).join("");
-    return `<section id="${anchor(s.title)}"><h2>${escapeHtml(s.title)}</h2>`
-      + (s.intro || []).map((p) => `<p class="lead">${guideLine(p)}</p>`).join("")
-      + groups + `</section>`;
-  }).join("");
-  return (preview ? `<div class="preview"><b>Preview.</b> Guests can't see this page yet. Publish it in the control panel: Website, Things to Do.</div>` : "")
-    + `<header class="g-head" id="top"><div class="eyebrow">${escapeHtml(when)}</div><h1>${escapeHtml(GUIDE_TITLE)}</h1>`
-    + `<p class="sub">${escapeHtml(SUBTITLE)}</p><p class="tip">Tap any name to open it in Google Maps.</p></header>`
-    + `<nav class="jump" aria-label="Sections">${jump}</nav>${sections}`
-    + `<a class="top" href="#top">↑ Back to the top</a>`;
+/**
+ * The page's content. `hidden` is the list of places left out; `venue` is the wedding's
+ * place on the map ({ name }), or null to leave it off; `note` and `foot` are HTML the
+ * website adds at the top and bottom of the list.
+ */
+export function guideBody({ hidden = [], venue = null, note = "", foot = "" } = {}) {
+  const sections = sectionsWithout(new Set(hidden));
+  const names = Object.create(null);
+  for (const s of sections) for (const g of s.groups) for (const i of g.items) for (const p of placesIn(i)) names[p.key] ??= p.name;
+  const panels = TABS.map((t) => `<div class="tab" id="${t.id}" data-tab="${t.id}">`
+    + sections.filter((s) => t.sections.includes(s.short)).map((s) => `<section><h2>${escapeHtml(s.title)}</h2>`
+      + (s.intro || []).map((p) => `<p class="itr">${escapeHtml(p)}</p>`).join("")
+      + s.groups.map((g) => (g.title ? `<h3>${escapeHtml(g.title)}</h3>` : "")
+        + (g.intro ? `<p class="itr">${escapeHtml(g.intro)}</p>` : "")
+        + `<ul>${g.items.map(entry).join("")}</ul>`).join("") + `</section>`).join("")
+    + `</div>`).join("");
+  // What the map draws. "<" is escaped so nothing in a name can end the tag.
+  const data = JSON.stringify({
+    unit: UNIT,
+    venue: venue ? { name: venue.name, at: toMap(...VENUE_SPOT) } : null,
+    center: toMap(...VENUE_SPOT),
+    labels: LABELS.map(([name, lat, lon]) => [name, ...toMap(lat, lon)]),
+    spots: Object.fromEntries(Object.entries(names).filter(([key]) => Object.hasOwn(SPOTS, key)).map(([key, name]) => [key, { name, at: SPOTS[key].map((p) => toMap(...p)) }])),
+  }).replace(/</g, "\\u003c");
+  return `<div class="gd-page" id="guide"><div class="map" id="map" hidden><canvas aria-hidden="true"></canvas><div class="pins" role="group" aria-label="Places on the map"></div>`
+    + `<div class="glass zoom"><button type="button" class="ic" data-zoom="1.6" aria-label="Zoom in"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`
+    + `<button type="button" class="ic" data-zoom="0.625" aria-label="Zoom out"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>`
+    + `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>`
+    + `<article class="card pc" aria-live="polite" hidden></article></div>`
+    + `<nav class="ft" aria-label="Parts of the guide"><div class="glass pill"><div class="sx">${TABS.map((t) => `<a class="lk" href="#${t.id}">${escapeHtml(t.label)}</a>`).join("")}</div></div></nav>`
+    + `<div class="gd">${note}<h1>Things to Do</h1>${panels}${foot}</div>`
+    + `<div class="glass pill sw" hidden><button type="button" class="lk">Show the map</button></div></div>`
+    + `<script type="application/json" id="guide-data">${data}</script>`;
+}
+
+/** Every place, for the control panel: where the guide names it, its links, and its pin. */
+export function guidePlaces(hidden = []) {
+  const out = new Map();
+  for (const s of SECTIONS) for (const g of s.groups) for (const item of g.items) for (const p of placesIn(item.text || item)) {
+    if (!out.has(p.key)) {
+      const spots = Object.hasOwn(SPOTS, p.key) ? SPOTS[p.key] : [];
+      out.set(p.key, {
+        key: p.key, name: p.name, sections: [], url: PLACES[p.key], hidden: hidden.includes(p.key),
+        pins: spots.map((at) => `https://www.google.com/maps/search/?api=1&query=${at.join("%2C")}`),
+        check: Object.hasOwn(CHECK_SPOTS, p.key) ? CHECK_SPOTS[p.key] : "",
+      });
+    }
+    const place = out.get(p.key);
+    if (!place.sections.includes(s.short)) place.sections.push(s.short);
+  }
+  return [...out.values()];
 }
 
 /* ------------------------------------------------------------------- the copy ---- */
@@ -117,10 +129,28 @@ export const SECTIONS = [
       {
         title: "Short on time? Start here",
         items: [
-          "Coffee at [Commissary](commissary) for the best espresso in the city or at [Helm](helm) for the best pour over.",
+          {
+            text: "Coffee at [Commissary](commissary) for the best espresso in the city or at [Helm](helm) for the best pour over.",
+            without: {
+              "commissary": "Coffee at [Helm](helm) for the best pour over.",
+              "helm": "Coffee at [Commissary](commissary) for the best espresso in the city.",
+            },
+          },
           "Breakfast at [Love Handle](love-handle) on Mass Ave for a big Southern breakfast",
-          "Dinner at [Bodhi](bodhi) for Thai and great cocktails, or [Bluebeard](bluebeard) for modern American",
-          "A nightcap at [Commodore](commodore) or [Ball and Biscuit](ball-and-biscuit) for the best cocktails in town",
+          {
+            text: "Dinner at [Bodhi](bodhi) for Thai and great cocktails, or [Bluebeard](bluebeard) for modern American",
+            without: {
+              "bodhi": "Dinner at [Bluebeard](bluebeard) for modern American",
+              "bluebeard": "Dinner at [Bodhi](bodhi) for Thai and great cocktails",
+            },
+          },
+          {
+            text: "A nightcap at [Commodore](commodore) or [Ball and Biscuit](ball-and-biscuit) for the best cocktails in town",
+            without: {
+              "commodore": "A nightcap at [Ball and Biscuit](ball-and-biscuit) for the best cocktails in town",
+              "ball-and-biscuit": "A nightcap at [Commodore](commodore) for the best cocktails in town",
+            },
+          },
           "A beer at [Kismetic](kismetic), our favorite brewery",
         ],
       },
@@ -152,7 +182,13 @@ export const SECTIONS = [
       {
         title: "Coffee",
         items: [
-          "[Provider](provider) in the Old Northside and its downtown sibling [Coat Check](coat-check) make the best lattes in Indy. Kaitlyn’s favorite is the Brown Sugar Cinnamon.",
+          {
+            text: "[Provider](provider) in the Old Northside and its downtown sibling [Coat Check](coat-check) make the best lattes in Indy. Kaitlyn’s favorite is the Brown Sugar Cinnamon.",
+            without: {
+              "provider": "[Coat Check](coat-check) downtown makes the best lattes in Indy. Kaitlyn’s favorite is the Brown Sugar Cinnamon.",
+              "coat-check": "[Provider](provider) in the Old Northside makes the best lattes in Indy. Kaitlyn’s favorite is the Brown Sugar Cinnamon.",
+            },
+          },
           "[Amberson](amberson) in Fountain Square does exceptional pour over and AeroPress, and their barista won a US AeroPress championship. It’s also where we went on our second date.",
           "[Blue Mind](blue-mind) is a local roaster with a bright, vibey cafe in Midtown.",
           "[Commissary Coffee](commissary) downtown pulls the best espresso in the city, using beans from Sey in New York.",
@@ -190,7 +226,13 @@ export const SECTIONS = [
       {
         title: "Breweries",
         items: [
-          "[Upland](upland) is known for its sours, with locations in Fountain Square and [SoBro](sobro).",
+          {
+            text: "[Upland](upland) is known for its sours, with locations in Fountain Square and [SoBro](sobro).",
+            without: {
+              "upland": "[Upland](sobro) in SoBro is known for its sours.",
+              "sobro": "[Upland](upland) in Fountain Square is known for its sours.",
+            },
+          },
           "[Kismetic](kismetic) on the Near Eastside is our faaavorite. They have a super cool mid-century modern vibe and no bad beers.",
           "[Taxman at City Way](taxman-at-city-way), tucked between downtown and Fountain Square near Gainbridge Fieldhouse, is known for great Belgian-style and dark beers. It has the best food (and highest prices) of any brewery in town, too.",
           "[Mashcraft](mashcraft) gets no complaints from us.",
@@ -234,7 +276,13 @@ export const SECTIONS = [
         title: "Pizza",
         items: [
           "[King Dough](king-dough) does Neapolitan style and is our favorite. Highland Park, just a block away, has great views of the skyline and is where Patrick proposed.",
-          "[Futuro](futuro) and [Sam’s Square Pie](sams-square-pie) both do Detroit style very, very well.",
+          {
+            text: "[Futuro](futuro) and [Sam’s Square Pie](sams-square-pie) both do Detroit style very, very well.",
+            without: {
+              "futuro": "[Sam’s Square Pie](sams-square-pie) does Detroit style very, very well.",
+              "sams-square-pie": "[Futuro](futuro) does Detroit style very, very well.",
+            },
+          },
         ],
       },
       {
@@ -264,10 +312,22 @@ export const SECTIONS = [
           "[Kuma’s](kumas) is rock and roll and burgers. As a Chicago-based establishment, it’s encouraged to get a shot of Malort while you’re there.",
           "[Bru Burger](bru-burger) has the best burger in Indy, in Patrick’s humble opinion.",
           "[Half Liter](half-liter) has solid barbecue and German-style beers, right on the Monon Trail in Broad Ripple. It’s the best outdoor space in Indy and perfect for a summer (or warm mid-spring) day.",
-          "[Upland Fountain Square](upland) has a solid food menu, and there’s a [SoBro location](sobro) too.",
+          {
+            text: "[Upland Fountain Square](upland) has a solid food menu, and there’s a [SoBro location](sobro) too.",
+            without: {
+              "upland": "[Upland SoBro](sobro) has a solid food menu.",
+              "sobro": "[Upland Fountain Square](upland) has a solid food menu.",
+            },
+          },
           "[Twenty Tap](twenty-tap) is what pub grub should be. Reliable, right over the plate, and you can’t go wrong.",
           "[St. Joseph](st-joseph) is worth it for the fried brussels sprouts alone.",
-          "[Broad Ripple Brew Pub](broad-ripple-brew-pub) and [Mayfair Taproom](mayfair-taproom) are classic British pubs with the same owner, one in Broad Ripple and one on the Near Eastside.",
+          {
+            text: "[Broad Ripple Brew Pub](broad-ripple-brew-pub) and [Mayfair Taproom](mayfair-taproom) are classic British pubs with the same owner, one in Broad Ripple and one on the Near Eastside.",
+            without: {
+              "broad-ripple-brew-pub": "[Mayfair Taproom](mayfair-taproom) is a classic British pub on the Near Eastside.",
+              "mayfair-taproom": "[Broad Ripple Brew Pub](broad-ripple-brew-pub) is a classic British pub in Broad Ripple.",
+            },
+          },
         ],
       },
       {
@@ -329,7 +389,13 @@ export const SECTIONS = [
         intro: "May is a great time to get outside in Indy, and these are our favorite places to do it.",
         items: [
           "[Garfield Park](garfield-park) has a beautiful conservatory and sunken gardens, and it pairs perfectly with a coffee from Helm.",
-          "[The Canal Walk](the-canal-walk) and [White River State Park](white-river-state-park) make for downtown’s best walk along the water, and a couple of the museums below are right there. This is Kaitlyn’s favorite spot to play Pokemon Go.",
+          {
+            text: "[The Canal Walk](the-canal-walk) and [White River State Park](white-river-state-park) make for downtown’s best walk along the water, and a couple of the museums below are right there. This is Kaitlyn’s favorite spot to play Pokemon Go.",
+            without: {
+              "the-canal-walk": "[White River State Park](white-river-state-park) makes for downtown’s best walk along the water, and a couple of the museums below are right there. This is Kaitlyn’s favorite spot to play Pokemon Go.",
+              "white-river-state-park": "[The Canal Walk](the-canal-walk) makes for downtown’s best walk along the water, and a couple of the museums below are right there. This is Kaitlyn’s favorite spot to play Pokemon Go.",
+            },
+          },
           "[Highland Park](highland-park) sits on one of the highest points in the city and has one of the best views of the downtown skyline, especially at sunset. This is where Patrick proposed!",
         ],
       },

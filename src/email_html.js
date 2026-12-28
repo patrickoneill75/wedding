@@ -173,7 +173,7 @@ export function htmlToText(html) {
 /* ------------------------------------------------------------------ designs ---- */
 
 export const DESIGNS = ["wedding", "plain"];
-export const DEFAULT_THEME = { background: "#f7f4ee", text: "#4a443d", accent: "#A4727E", font: null };
+export const DEFAULT_THEME = { background: "#f7f4ee", text: "#4a443d", accent: "#8F5E6B", font: null };
 
 const hex = (value) => (/^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value) : null);
 const luminance = (color) => {
@@ -257,7 +257,7 @@ export function renderEmail({ design = "plain", subject = "", content, theme = D
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 <tr><td align="center" style="padding:0 16px 26px">
 ${when ? `<div style="font-family:${SANS};font-size:12px;letter-spacing:3px;text-transform:uppercase;color:${theme.text};opacity:.8">${when}</div>` : ""}
-<div class="wm-names" style="margin:12px 0 0;font-family:${heading};font-size:44px;line-height:1.1;font-weight:400;color:${theme.text}">${e(details.couple || "")}</div>
+<div class="wm-names" style="margin:12px 0 0;font-family:${heading};font-size:46px;line-height:1.05;font-weight:400;letter-spacing:-1px;color:${theme.text}">${e(details.couple || "")}</div>
 <div style="width:56px;height:2px;margin:20px auto 0;background:${theme.accent};line-height:2px;font-size:0">&nbsp;</div>
 </td></tr>
 ${image}
