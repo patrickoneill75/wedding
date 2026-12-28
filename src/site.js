@@ -826,7 +826,9 @@ export async function servePage(env, pathname) {
   if (RESERVED.has(path.slice(1))) return null;
   const page = await first(env, "SELECT html FROM site_pages WHERE path = ?", path);
   if (!page) return null;
-  const html = dressPage(page.html, await loadSettings(env));
+  let html = dressPage(page.html, await loadSettings(env));
+  // Once our own registry is shown, the copy's Registry link goes to it, not to Zola's.
+  if ((await getSetting(env, "_registry"))?.live) html = html.replace(/href="https:\/\/www\.zola\.com\/wedding\/[^"\/]+\/registry\/?"/g, 'href="/registry"');
   return new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex" },
   });

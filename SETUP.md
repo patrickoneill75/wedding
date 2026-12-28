@@ -185,6 +185,52 @@ sends both.
    `PERSONAL_EMAILS`, then open `/admin/personal/`. You get "This page is private" with
    no numbers, and `/api/personal/model` answers `{"error":"This page is private."}`.
 
+## Honeymoon registry (Stripe)
+
+The registry at `/registry` takes gifts by card through Stripe Checkout. Guests pay on
+Stripe's page and come back to a thank-you. The money goes to your Stripe account.
+Items, the card-fee box and the two gift emails are all on the control panel's
+**Registry** page. Nothing here needs code.
+
+Stripe's dashboard changes now and then, so the menu names below may move.
+
+### Try it in test mode first
+
+1. **Make a Stripe account** at stripe.com. Leave it in **test mode** (the switch in the
+   dashboard) until you've tried a gift end to end.
+2. **Copy the test secret key:** in Stripe's **Developers** area, **API keys**, reveal the
+   **Secret key**. It starts with `sk_test_`.
+3. **Add the webhook:** in **Developers → Webhooks**, add an endpoint:
+   - URL: `https://www.patrickandkaitlyn.com/api/public/registry/webhook`
+   - Events: `checkout.session.completed`, `checkout.session.expired`,
+     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`
+   - After saving, reveal its **Signing secret**. It starts with `whsec_`.
+4. **Add both in Cloudflare:** **Workers & Pages → wedding → Settings → Variables and
+   Secrets → Add**, **Type: Secret**, then **Deploy**:
+
+   | Name | Value |
+   |---|---|
+   | `STRIPE_SECRET_KEY` | the `sk_test_` key |
+   | `STRIPE_WEBHOOK_SECRET` | the `whsec_` signing secret |
+
+5. **Try a gift:** add an item on the Registry page, open **View the registry** (only you
+   can see it while it's hidden) and give with Stripe's test card `4242 4242 4242 4242`,
+   any future date and any CVC. The gift should appear on the Registry page with both
+   emails marked sent.
+
+### Go live
+
+1. Finish Stripe's account setup (your details and the bank account for payouts), then
+   switch the dashboard out of test mode.
+2. Repeat steps 2 to 4 in live mode: the live key starts with `sk_live_`, and the live
+   webhook has its own signing secret. Replace both secrets in Cloudflare.
+3. On the Registry page, click **Show to guests**. The registry joins the website's menu.
+4. Optional: turn off Stripe's own receipt emails in its customer email settings, so
+   guests get only your thank-you.
+
+Test gifts stay on the Registry page marked **Test**, and the tiles leave them out once
+Stripe is live.
+
 ## Your own domain
 
 The site is served at `patrickandkaitlyn.com` and `www.patrickandkaitlyn.com` as well as

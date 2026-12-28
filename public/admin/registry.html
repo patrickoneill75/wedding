@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<title>Registry — Wedding planner</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<style>
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .live { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-1); margin-bottom: 16px; font-size: 14px; }
+  .live.on { border-color: rgba(12, 163, 12, .35); background: rgba(12, 163, 12, .06); }
+  .pill.test { background: rgba(250, 178, 25, .16); color: #93370d; border-color: rgba(250, 178, 25, .45); }
+  .pill.off { background: rgba(208, 59, 59, .10); color: var(--bad); border-color: rgba(208, 59, 59, .3); }
+  .banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; background: rgba(250, 178, 25, .16); color: #93370d; }
+  @media (prefers-color-scheme: dark) { .banner, .pill.test { color: var(--warn); } }
+  .itemcell b { display: block; }
+  .itemcell .muted { font-size: 12px; }
+  .bar { height: 7px; border-radius: 99px; background: var(--wash); overflow: hidden; margin-top: 5px; min-width: 110px; }
+  .bar span { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  td.actions { white-space: nowrap; text-align: right; }
+  td.actions button { margin-left: 4px; }
+  .note-cell { max-width: 260px; white-space: pre-line; }
+  .kinds { display: grid; gap: 8px; margin: 6px 0 12px; }
+  .kinds label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .kinds label:has(input:checked) { border-color: var(--accent); background: rgba(42, 120, 214, .06); }
+  .kinds input { margin-top: 3px; }
+  .kinds small { display: block; color: var(--text-muted); }
+  .edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; }
+  @media (max-width: 760px) { .edit-grid { grid-template-columns: minmax(0, 1fr); } }
+  .card-preview { border: 1px solid #DBBBAA; border-radius: 16px; background: #FBF8F4; color: #89645C; padding: 24px 18px; text-align: center; font-family: Georgia, serif; position: sticky; top: 0; }
+  .card-preview .ic { width: 54px; height: 54px; border-radius: 50%; border: 1px solid #DBBBAA; display: inline-flex; align-items: center; justify-content: center; }
+  .card-preview h4 { margin: 12px 0 0; font-weight: 400; letter-spacing: 3px; text-transform: uppercase; font-size: 15px; }
+  .card-preview p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+  .card-preview .pbar { height: 7px; border-radius: 99px; background: #EADCD2; margin-top: 14px; overflow: hidden; }
+  .card-preview .pbar span { display: block; height: 100%; background: #A4727E; }
+  .card-preview .give { display: inline-block; margin-top: 14px; padding: 9px 26px; border-radius: 4px; background: #89645C; color: #fff; font-weight: 600; font-size: 14px; }
+  .icons { display: flex; flex-wrap: wrap; gap: 6px; }
+  .icons button { width: 42px; height: 42px; padding: 0; justify-content: center; }
+  .icons button[aria-pressed="true"] { border-color: var(--accent); background: rgba(42, 120, 214, .1); color: var(--accent); }
+  .recips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .recips span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--wash); font-size: 13px; }
+  .recips span button { border: 0; padding: 0 6px; background: none; font-size: 15px; line-height: 1; }
+  .fillins { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 10px; }
+  .fillins button { font-size: 12px; padding: 2px 9px; border-radius: 999px; }
+  .emailcard .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .emailcard h2 { margin: 0; }
+  iframe.preview { width: 100%; height: 68vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar" id="topbar"></div>
+  <div class="row" style="margin-bottom:6px">
+    <div><h1>Registry</h1></div>
+    <span class="spacer"></span>
+    <a class="btn" href="/registry" target="_blank" rel="noopener">View the registry ↗</a>
+  </div>
+  <p class="sub">Your honeymoon registry. Guests give through Stripe, and the money goes to your Stripe account. Guests see what each item has raised, never who gave.</p>
+  <div class="tabs" id="tabs"></div>
+  <div id="main"></div>
+</div>
+
+<script type="module">
+import { api, initPage, h, openDialog, money, fmtDate, setMsg } from "/admin/admin.js";
+import { richEditor } from "/admin/richtext.js";
+
+const me = await initPage("registry.html");
+let data = await api("/api/admin/registry");
+let tab = new URLSearchParams(location.search).get("tab") || "items";
+const TABS = [["items", "Items and gifts"], ["emails", "Emails"]];
+const $c = (c) => money((Number(c) || 0) / 100).replace(/\.00$/, "");
+const dollars = (c) => (c == null ? "" : String(Math.round(c) / 100));
+
+// Line icons, the same drawings as the website's (src/registry_page.js), smaller.
+const ICON_PATHS = {
+  plane: '<path d="M10.5 13.5 3 11l1.5-1.5 8 1 4-4c1-1 2.6-1.3 3.2-.7s.3 2.2-.7 3.2l-4 4 1 8L14.5 22 12 14.5"/><path d="M6 17l-2 .5L3 16.5"/>',
+  hotel: '<path d="M3 19V7"/><path d="M3 15h18v4"/><path d="M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/>',
+  dinner: '<path d="M6 3v7a2 2 0 0 0 2 2v9"/><path d="M10 3v7a2 2 0 0 1-2 2"/><path d="M8 3v5"/><path d="M17 21V3c-2 1.5-3 4-3 7h3"/>',
+  drinks: '<path d="M5 4h10l-5 7z"/><path d="M10 11v8"/><path d="M7 19h6"/><circle cx="17.5" cy="6.5" r="2.5"/>',
+  beach: '<path d="M12 21V10"/><path d="M4 10a8 8 0 0 1 16 0z"/><path d="M3 21h18"/><path d="M12 2v2"/>',
+  boat: '<path d="M3 16h18l-2.5 4h-13z"/><path d="M12 3v13"/><path d="M12 4l6 9h-6"/><path d="M12 7l-5 6h5"/>',
+  car: '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v2H3z"/><circle cx="7.5" cy="13" r=".8"/><circle cx="16.5" cy="13" r=".8"/><path d="M6 18v2M18 18v2"/>',
+  camera: '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  spa: '<path d="M12 20c-4 0-8-3-8-8 3 0 6 1.5 8 4 2-2.5 5-4 8-4 0 5-4 8-8 8z"/><path d="M12 16c-1.5-2-1.5-6 0-10 1.5 4 1.5 8 0 10z"/>',
+  ticket: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  gift: '<path d="M4 11h16v9H4z"/><path d="M3 7h18v4H3z"/><path d="M12 7v13"/><path d="M12 7C10 3 6.5 4 7.5 6s4.5 1 4.5 1zM12 7c2-4 5.5-3 4.5-1S12 7 12 7z"/>',
+};
+function icon(name, size = 22) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) el.setAttribute(k, v);
+  el.innerHTML = ICON_PATHS[name] || ICON_PATHS.gift;
+  return el;
+}
+const ICON_NAMES = { plane: "Plane", hotel: "Hotel", dinner: "Dinner", drinks: "Drinks", beach: "Beach", boat: "Boat", car: "Car", camera: "Camera", spa: "Spa", ticket: "Tickets", heart: "Heart", gift: "Gift" };
+
+function render() {
+  document.getElementById("tabs").replaceChildren(...TABS.map(([key, label]) =>
+    h("button", { class: key === tab ? "on" : "", onclick: () => { tab = key; history.replaceState(null, "", `?tab=${key}`); render(); } }, label)));
+  document.getElementById("main").replaceChildren(tab === "emails" ? emailsView() : itemsView());
+}
+
+const save = async (path, body, method = "PUT") => {
+  try {
+    data = await api(path, { method, body });
+    render();
+    return true;
+  } catch (error) {
+    alert(error.message);
+    return false;
+  }
+};
+
+/* ------------------------------------------------------------- items and gifts ---- */
+
+function stripeBanner() {
+  const s = data.stripe;
+  if (!s.mode) return h("div", { class: "banner" }, h("b", {}, "Stripe isn't connected yet. "), "Guests can see the items but can't give until the Stripe keys are added in Cloudflare (STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET). Ask Claude to walk you through it.");
+  if (!s.webhook) return h("div", { class: "banner" }, h("b", {}, "Stripe's webhook isn't set up. "), "Payments go through, but gifts won't be marked paid until STRIPE_WEBHOOK_SECRET is added in Cloudflare.");
+  return null;
+}
+
+function itemsView() {
+  const s = data.settings;
+  const live = h("div", { class: `live${s.live ? " on" : ""}` },
+    data.stripe.mode === "live" ? h("span", { class: "pill paid" }, "Stripe: live") : data.stripe.mode === "test" ? h("span", { class: "pill test" }, "Stripe: test mode") : h("span", { class: "pill off" }, "Stripe: not set up"),
+    s.live
+      ? h("span", {}, h("b", {}, "Guests can see the registry."), " It's in the website's menu.")
+      : h("span", {}, h("b", {}, "Hidden from guests."), " Only you can open the registry page and try it."),
+    h("span", { class: "spacer" }),
+    h("button", { class: s.live ? "" : "primary", onclick: () => {
+      if (!s.live && !data.items.some((i) => i.shown)) return alert("Add an item first, and leave Shown to guests ticked.");
+      if (!s.live && data.stripe.mode === "test" && !confirm("Stripe is still in test mode, so guests can't really pay yet. Show the registry anyway?")) return;
+      save("/api/admin/registry/settings", { live: !s.live });
+    } }, s.live ? "Hide from guests" : "Show to guests"));
+
+  const paid = data.gifts.filter((g) => !g.test);
+  const shownGifts = data.stripe.mode === "live" ? paid : data.gifts;
+  const raised = shownGifts.reduce((t, g) => t + g.amount_cents, 0);
+  const tiles = h("div", { class: "tiles" },
+    tile("Raised", $c(raised), data.stripe.mode === "live" ? "Real gifts only" : "Test gifts included"),
+    tile("Gifts", String(shownGifts.length), shownGifts.length ? `Average ${$c(Math.round(raised / shownGifts.length))}` : "None yet"),
+    tile("Items shown", String(data.items.filter((i) => i.shown).length), `${data.items.length} in all`),
+    tile("Thank-yous to write", String(data.gifts.filter((g) => !g.thanked).length), "Tick each gift once you've written"));
+
+  const fee = h("div", { class: "card" },
+    h("h2", {}, "Page and card fee"),
+    h("label", { class: "field" }, "A line under the title on the registry page", h("textarea", { id: "intro", rows: 2 }, s.intro)),
+    h("div", { class: "row", style: "margin-top:12px" },
+      h("label", { class: "check" }, h("input", { type: "checkbox", id: "coverFee", checked: s.cover_fee }), "Offer guests a box to cover the card fee"),
+      h("label", { class: "row", style: "gap:6px;font-size:13px" }, "Fee:", h("input", { id: "feePct", value: s.fee_percent, inputmode: "decimal", style: "width:64px" }), "% +",
+        h("input", { id: "feeFixed", value: (s.fee_fixed_cents / 100).toFixed(2), inputmode: "decimal", style: "width:64px" }), "dollars")),
+    h("p", { class: "desc", style: "margin:8px 0 0" }, `With the box ticked, a $100 gift charges ${$c(10000 + feeFor(10000, s))}, so you get the whole $100. 2.9% + 30¢ is Stripe's usual US card price; check yours in Stripe.`),
+    h("div", { class: "row", style: "margin-top:12px" }, h("button", { class: "primary", onclick: () => save("/api/admin/registry/settings", {
+      intro: document.getElementById("intro").value,
+      cover_fee: document.getElementById("coverFee").checked,
+      fee_percent: Number(document.getElementById("feePct").value),
+      fee_fixed: Number(document.getElementById("feeFixed").value),
+    }) }, "Save")));
+
+  return h("div", {}, stripeBanner(), live, tiles, itemsCard(), giftsCard(), fee);
+}
+
+function feeFor(amount, s) {
+  const r = s.fee_percent / 100;
+  return Math.ceil((amount + s.fee_fixed_cents) / (1 - r)) - amount;
+}
+
+const tile = (label, value, note) => h("div", { class: "tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "note" }, note));
+
+function kindText(i) {
+  if (i.kind === "unit") return `${i.unit_count} × ${$c(i.unit_cents)}${i.unit_label ? ` ${i.unit_label}` : ""}`;
+  if (i.kind === "open") return "Any amount";
+  return `Total ${$c(i.goal_cents)}`;
+}
+
+function itemsCard() {
+  const move = (index, by) => {
+    const ids = data.items.map((i) => i.id);
+    const [id] = ids.splice(index, 1);
+    ids.splice(index + by, 0, id);
+    save("/api/admin/registry/items/order", { ids }, "POST");
+  };
+  const rows = data.items.map((i, index) => {
+    const pct = i.goal_cents ? Math.min(100, Math.round((i.raised_cents / i.goal_cents) * 100)) : 0;
+    return h("tr", {},
+      h("td", { style: "width:42px" }, icon(i.icon)),
+      h("td", { class: "itemcell" }, h("b", {}, i.title), i.description ? h("span", { class: "muted" }, i.description) : null),
+      h("td", {}, kindText(i)),
+      h("td", {}, h("span", {}, i.goal_cents ? `${$c(i.raised_cents)} of ${$c(i.goal_cents)}` : `${$c(i.raised_cents)} so far`),
+        i.goal_cents ? h("div", { class: "bar" }, h("span", { style: `width:${pct}%` })) : null,
+        h("div", { class: "muted", style: "font-size:12px" }, `${i.gifts} gift${i.gifts === 1 ? "" : "s"}${i.held_cents ? ` · ${$c(i.held_cents)} on its way` : ""}`)),
+      h("td", {}, i.kind === "open" ? h("span", { class: "muted" }, "—") : i.show_progress ? "On" : "Off"),
+      h("td", {}, h("label", { class: "check" }, h("input", { type: "checkbox", checked: Boolean(i.shown), onchange: (ev) => save(`/api/admin/registry/items/${i.id}`, { shown: ev.target.checked }) }), "Shown")),
+      h("td", { class: "actions" },
+        h("button", { class: "small", title: "Move up", disabled: index === 0, onclick: () => move(index, -1) }, "↑"),
+        h("button", { class: "small", title: "Move down", disabled: index === data.items.length - 1, onclick: () => move(index, 1) }, "↓"),
+        h("button", { class: "small", onclick: () => editItem(i) }, "Edit")));
+  });
+  return h("div", { class: "card" },
+    h("div", { class: "row" }, h("h2", { style: "margin:0" }, "Items"), h("span", { class: "spacer" }), h("button", { class: "primary", onclick: () => editItem(null) }, "+ Add an item")),
+    h("p", { class: "desc" }, "Guests see them in this order. Untick Shown to hide one without losing it."),
+    data.items.length
+      ? h("div", { class: "table-wrap" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}), h("th", {}, "Item"), h("th", {}, "Gift"), h("th", {}, "Raised"), h("th", {}, "Progress bar"), h("th", {}, "Guests"), h("th", {}))),
+          h("tbody", {}, rows)))
+      : h("p", { class: "muted" }, "No items yet. Add your first: airfare, hotel nights, a dinner out."));
+}
+
+function emailPill(status, label) {
+  if (!status || status === "off") return h("span", { class: "pill" }, `${label}: off`);
+  return h("span", { class: `pill ${status === "sent" ? "paid" : "no"}` }, `${label}: ${status}`);
+}
+
+function giftsCard() {
+  const rows = data.gifts.map((g) => h("tr", {},
+    h("td", { class: "num" }, fmtDate(g.paid_at)),
+    h("td", {}, h("b", {}, g.name), h("div", { class: "muted", style: "font-size:12px" }, g.email), g.test ? h("span", { class: "pill test" }, "Test") : null),
+    h("td", {}, g.item, g.units ? h("span", { class: "muted" }, ` (${g.units})`) : null),
+    h("td", { class: "num" }, $c(g.amount_cents)),
+    h("td", { class: "num" }, g.fee_cents ? $c(g.fee_cents) : h("span", { class: "muted" }, "—")),
+    h("td", { class: "note-cell" }, g.note || h("span", { class: "muted" }, "—")),
+    h("td", {}, h("div", { class: "row", style: "gap:4px" }, emailPill(g.notify_status, "To you"), emailPill(g.thanks_status, "Thank-you")),
+      g.email_error ? h("div", { class: "msg err", style: "margin:4px 0 0" }, g.email_error) : null,
+      (g.notify_status === "failed" || g.thanks_status === "failed")
+        ? h("button", { class: "small", style: "margin-top:4px", onclick: async () => { try { data = await api(`/api/admin/registry/gifts/${g.id}/resend`, { method: "POST", body: {} }); render(); } catch (e) { alert(e.message); } } }, "Resend")
+        : null),
+    h("td", {}, h("label", { class: "check" }, h("input", { type: "checkbox", checked: Boolean(g.thanked), onchange: (ev) => save(`/api/admin/registry/gifts/${g.id}`, { thanked: ev.target.checked }) }), "Written"))));
+  return h("div", { class: "card" },
+    h("div", { class: "row" }, h("h2", { style: "margin:0" }, "Gifts"), h("span", { class: "spacer" }),
+      data.gifts.length ? h("a", { class: "btn", href: "/api/admin/registry/gifts.csv" }, "Download CSV") : null),
+    h("p", { class: "desc" }, "Every paid gift, newest first. Tick Written once you've sent your own thank-you note."),
+    data.gifts.length
+      ? h("div", { class: "table-wrap" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "Paid"), h("th", {}, "From"), h("th", {}, "Item"), h("th", { class: "num" }, "Gift"), h("th", { class: "num" }, "Fee covered"), h("th", {}, "Note"), h("th", {}, "Emails"), h("th", {}, "Thank-you"))),
+          h("tbody", {}, rows)))
+      : h("p", { class: "muted" }, "No gifts yet."));
+}
+
+function editItem(item) {
+  const i = item || { title: "", description: "", icon: "gift", kind: "total", goal_cents: null, unit_cents: null, unit_count: 2, unit_label: "", suggested: [5000, 10000, 25000], min_cents: 2500, show_progress: 1, shown: 1, gifts: 0, raised_cents: 0 };
+  openDialog(item ? `Edit ${item.title}` : "Add an item", (close) => {
+    let iconName = i.icon;
+    let kind = i.kind;
+    const title = h("input", { value: i.title, maxlength: 80, placeholder: "Airfare to Italy" });
+    const desc = h("textarea", { rows: 2, maxlength: 400, placeholder: "Two seats across the Atlantic." }, i.description);
+    const goal = h("input", { inputmode: "decimal", value: kind === "total" ? dollars(i.goal_cents) : "", placeholder: "2000" });
+    const unitPrice = h("input", { inputmode: "decimal", value: dollars(i.unit_cents), placeholder: "300" });
+    const unitCount = h("input", { inputmode: "numeric", value: i.unit_count ?? 2 });
+    const unitLabel = h("input", { value: i.unit_label, maxlength: 30, placeholder: "a night" });
+    const suggested = h("input", { value: (i.suggested || []).map((c) => c / 100).join(", "), placeholder: "50, 100, 250" });
+    const minGift = h("input", { inputmode: "decimal", value: dollars(i.min_cents ?? 2500) });
+    const progress = h("input", { type: "checkbox", checked: Boolean(i.show_progress) });
+    const shown = h("input", { type: "checkbox", checked: Boolean(i.shown) });
+    const msg = h("p", { class: "msg" });
+    const preview = h("div", { class: "card-preview" });
+    const icons = h("div", { class: "icons" }, Object.keys(ICON_NAMES).map((name) => {
+      const b = h("button", { type: "button", title: ICON_NAMES[name], "aria-label": ICON_NAMES[name], "aria-pressed": String(name === iconName), onclick: () => {
+        iconName = name;
+        icons.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        draw();
+      } }, icon(name));
+      return b;
+    }));
+    const locked = i.gifts > 0;
+    const kindBox = (value, label, note) => h("label", {},
+      h("input", { type: "radio", name: "kind", value, checked: kind === value, disabled: locked && kind !== value, onchange: () => { kind = value; layout(); } }),
+      h("span", {}, h("b", {}, label), h("small", {}, note)));
+    const totalFields = h("div", { class: "fields" }, h("label", { class: "field" }, "Total, in dollars", goal));
+    const unitFields = h("div", { class: "fields" },
+      h("label", { class: "field" }, "Price of one, in dollars", unitPrice),
+      h("label", { class: "field" }, "How many", unitCount),
+      h("label", { class: "field" }, "Called (optional)", unitLabel));
+    const amountFields = h("div", { class: "fields" },
+      h("label", { class: "field" }, "Suggested amounts (dollars, with commas)", suggested),
+      h("label", { class: "field" }, "Smallest gift, in dollars", minGift));
+    const progressRow = h("label", { class: "check" }, progress, "Show a progress bar to guests");
+    const layout = () => {
+      totalFields.hidden = kind !== "total";
+      unitFields.hidden = kind !== "unit";
+      amountFields.hidden = kind === "unit";
+      progressRow.hidden = kind === "open";
+      draw();
+    };
+    const num = (el) => Number(String(el.value).replace(/[$,\s]/g, "")) || 0;
+    function draw() {
+      const g = kind === "total" ? num(goal) * 100 : kind === "unit" ? num(unitPrice) * num(unitCount) * 100 : 0;
+      const pct = g ? Math.min(100, Math.round((i.raised_cents / g) * 100)) : 0;
+      preview.replaceChildren(...[
+        h("span", { class: "ic" }, icon(iconName, 26)),
+        h("h4", {}, title.value || "Item name"),
+        desc.value ? h("p", {}, desc.value) : null,
+        kind === "unit" ? h("p", { style: "font-style:italic" }, `${$c(num(unitPrice) * 100)}${unitLabel.value ? ` ${unitLabel.value}` : " each"}`) : null,
+        kind !== "open" && progress.checked && g ? h("div", { class: "pbar" }, h("span", { style: `width:${pct}%` })) : null,
+        kind !== "open" && progress.checked && g ? h("p", { style: "font-family:system-ui;font-size:12px" }, `${$c(i.raised_cents)} of ${$c(g)}`) : null,
+        h("span", { class: "give" }, "Give"),
+        shown.checked ? null : h("p", { style: "font-family:system-ui;font-size:12px;color:#93370d" }, "Hidden from guests")].filter(Boolean));
+    }
+    for (const el of [title, desc, goal, unitPrice, unitCount, unitLabel, progress, shown]) el.addEventListener("input", draw);
+    const submit = async () => {
+      const body = {
+        title: title.value, description: desc.value, icon: iconName, kind,
+        goal: num(goal), unit_price: num(unitPrice), unit_count: num(unitCount), unit_label: unitLabel.value,
+        suggested: suggested.value, min_gift: num(minGift), show_progress: progress.checked, shown: shown.checked,
+      };
+      try {
+        data = await api(item ? `/api/admin/registry/items/${item.id}` : "/api/admin/registry/items", { method: item ? "PUT" : "POST", body });
+        render();
+        close(true);
+      } catch (error) {
+        setMsg(msg, error.message, "err");
+      }
+    };
+    const del = item ? h("button", { class: "danger", disabled: locked, title: locked ? "Guests have given toward it. Untick Shown to guests to hide it." : "", onclick: async () => {
+      if (!confirm(`Delete ${item.title}?`)) return;
+      if (await save(`/api/admin/registry/items/${item.id}`, undefined, "DELETE")) close(true);
+    } }, "Delete") : null;
+    layout();
+    return h("div", { class: "edit-grid" },
+      h("div", {},
+        h("label", { class: "field" }, "Name", title),
+        h("label", { class: "field", style: "margin-top:10px" }, "A line about it (optional)", desc),
+        h("div", { class: "field", style: "margin-top:10px" }, "Icon", icons),
+        h("div", { class: "field", style: "margin-top:12px" }, "How guests give"),
+        h("div", { class: "kinds" },
+          kindBox("total", "Toward a total", "Like airfare: guests give any amount until it's covered."),
+          kindBox("unit", "A set number of one thing", "Like 5 hotel nights at $300: guests pick how many."),
+          kindBox("open", "Any amount, no total", "Like spending money: no progress bar, no limit.")),
+        locked ? h("p", { class: "desc" }, "Guests have given toward this, so how they give can't change.") : null,
+        totalFields, unitFields, amountFields,
+        h("div", { class: "row", style: "gap:18px" }, progressRow, h("label", { class: "check" }, shown, "Shown to guests")),
+        msg,
+        h("div", { class: "row", style: "margin-top:14px" }, h("button", { class: "primary", onclick: submit }, item ? "Save" : "Add the item"), h("span", { class: "spacer" }), del)),
+      h("div", {}, h("div", { class: "desc", style: "margin:0 0 6px" }, "What guests see"), preview));
+  });
+}
+
+/* ----------------------------------------------------------------------- emails ---- */
+
+function fillinButtons(onPick) {
+  return h("div", { class: "fillins" }, data.fill_ins.map((f) => h("button", { type: "button", title: f.label, onmousedown: (ev) => ev.preventDefault(), onclick: () => onPick(`{${f.key}}`) }, `{${f.key}}`)));
+}
+
+function insertAt(input, text) {
+  const start = input.selectionStart ?? input.value.length;
+  input.value = input.value.slice(0, start) + text + input.value.slice(input.selectionEnd ?? start);
+  input.focus();
+  input.selectionStart = input.selectionEnd = start + text.length;
+}
+
+function previewDialog(which, draft) {
+  openDialog("Preview", () => {
+    const frame = h("iframe", { class: "preview", sandbox: "", title: "Email preview" });
+    const line = h("p", { style: "margin:0 0 8px" });
+    const note = h("p", { class: "desc", style: "margin:8px 0 0" }, "Filled in as a made-up $100 gift from Maria Sample, who covered the card fee.");
+    api("/api/admin/registry/emails/preview", { method: "POST", body: { which, draft } })
+      .then((r) => { frame.srcdoc = r.html; line.replaceChildren(h("b", {}, "Subject: "), r.subject, h("span", { class: "muted" }, `  ·  To: ${r.to.join(", ") || "nobody yet"}`)); })
+      .catch((e) => { note.textContent = e.message; });
+    return h("div", {}, line, frame, note);
+  });
+}
+
+async function sendTest(which, draft, msg) {
+  const to = prompt("Send a test to", me.email || "");
+  if (!to) return;
+  setMsg(msg, "Sending…");
+  try {
+    await api("/api/admin/registry/emails/test", { method: "POST", body: { which, draft, to } });
+    setMsg(msg, `Sent a test to ${to}.`, "ok");
+  } catch (error) {
+    setMsg(msg, error.message, "err");
+  }
+}
+
+function emailsView() {
+  const s = data.settings;
+  const gmail = data.gmail?.connected ? null : h("div", { class: "banner" }, h("b", {}, "Gmail isn't connected. "), "These emails go out through the Gmail account connected in Settings. Until it's connected, gifts still go through and show below with their emails marked failed, ready to resend.");
+
+  // To you.
+  let to = [...s.notify.to];
+  const n = s.notify;
+  const nOn = h("input", { type: "checkbox", checked: n.on });
+  const nSubject = h("input", { value: n.subject, maxlength: 200 });
+  const nIntro = h("input", { value: n.intro, maxlength: 1000 });
+  const add = h("input", { type: "email", placeholder: "name@example.com", style: "max-width:280px" });
+  const recips = h("div", { class: "recips" });
+  const drawTo = () => recips.replaceChildren(...(to.length ? to.map((t) => h("span", {}, t, h("button", { type: "button", "aria-label": `Remove ${t}`, onclick: () => { to = to.filter((x) => x !== t); drawTo(); } }, "×"))) : [h("span", { class: "muted", style: "border:0;background:none" }, "Nobody yet: add your addresses.")]));
+  drawTo();
+  const addTo = () => {
+    const v = add.value.trim().toLowerCase();
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(v)) return alert("That doesn't look like an email address.");
+    if (!to.includes(v)) to.push(v);
+    add.value = "";
+    drawTo();
+  };
+  add.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); addTo(); } });
+  let lastField = nSubject;
+  nSubject.addEventListener("focus", () => { lastField = nSubject; });
+  nIntro.addEventListener("focus", () => { lastField = nIntro; });
+  const nMsg = h("p", { class: "msg" });
+  const nDraft = () => ({ on: nOn.checked, to, subject: nSubject.value, intro: nIntro.value });
+  const notifyCard = h("div", { class: "card emailcard" },
+    h("div", { class: "head" }, h("h2", {}, "Email to you: a new gift"), h("span", { class: "spacer" }), h("label", { class: "check" }, nOn, "On")),
+    h("p", { class: "desc" }, "Sent the moment a gift is paid: who gave, how much, their note, and where the item stands."),
+    h("div", { class: "field" }, "Send to"), recips,
+    h("div", { class: "row" }, add, h("button", { type: "button", onclick: addTo }, "Add")),
+    h("label", { class: "field", style: "margin-top:12px" }, "Subject", nSubject),
+    h("label", { class: "field", style: "margin-top:10px" }, "First line", nIntro),
+    fillinButtons((t) => insertAt(lastField, t)),
+    h("div", { class: "row" },
+      h("button", { onclick: () => previewDialog("notify", nDraft()) }, "Preview"),
+      h("button", { onclick: () => sendTest("notify", nDraft(), nMsg) }, "Send a test"),
+      h("span", { class: "spacer" }),
+      h("button", { class: "primary", onclick: async () => {
+        try { data = await api("/api/admin/registry/emails", { method: "PUT", body: { notify: nDraft() } }); setMsg(nMsg, "Saved.", "ok"); } catch (e) { setMsg(nMsg, e.message, "err"); }
+      } }, "Save")),
+    nMsg);
+
+  // To the guest.
+  const t = s.thanks;
+  const tOn = h("input", { type: "checkbox", checked: t.on });
+  const tSubject = h("input", { value: t.subject, maxlength: 200 });
+  const design = h("select", {}, h("option", { value: "wedding", selected: t.design === "wedding" }, "Wedding: your website's look and header photo"), h("option", { value: "plain", selected: t.design === "plain" }, "Plain"));
+  const editor = richEditor(t.body, { placeholder: "Dear {first_name}, thank you…" });
+  let inSubject = false;
+  tSubject.addEventListener("focus", () => { inSubject = true; });
+  editor.el.addEventListener("focusin", () => { inSubject = false; });
+  const tMsg = h("p", { class: "msg" });
+  const tDraft = () => ({ on: tOn.checked, subject: tSubject.value, design: design.value, body: editor.html() });
+  const thanksCard = h("div", { class: "card emailcard" },
+    h("div", { class: "head" }, h("h2", {}, "Thank-you email to the guest"), h("span", { class: "spacer" }), h("label", { class: "check" }, tOn, "On")),
+    h("p", { class: "desc" }, "Sent to the guest the moment their gift is paid. A box with their gift, the card fee they covered and the total charged goes under your message by itself. The header photo is the one set in Communications, Email design."),
+    h("label", { class: "field" }, "Design", design),
+    h("label", { class: "field", style: "margin-top:10px" }, "Subject", tSubject),
+    h("div", { class: "field", style: "margin-top:10px" }, "Message"),
+    editor.el,
+    fillinButtons((text) => (inSubject ? insertAt(tSubject, text) : editor.insert(text))),
+    h("div", { class: "row" },
+      h("button", { onclick: () => previewDialog("thanks", tDraft()) }, "Preview"),
+      h("button", { onclick: () => sendTest("thanks", tDraft(), tMsg) }, "Send a test"),
+      h("span", { class: "spacer" }),
+      h("button", { class: "primary", onclick: async () => {
+        try { data = await api("/api/admin/registry/emails", { method: "PUT", body: { thanks: tDraft() } }); setMsg(tMsg, "Saved.", "ok"); } catch (e) { setMsg(tMsg, e.message, "err"); }
+      } }, "Save")),
+    tMsg,
+    h("p", { class: "desc", style: "margin:10px 0 0" }, "Stripe can send its own receipt too. To send guests only this one, turn off Stripe's receipts for successful payments in its customer email settings."));
+
+  return h("div", {}, gmail, notifyCard, thanksCard);
+}
+
+render();
+</script>
+</body>
+</html>

@@ -36,20 +36,6 @@
   .who-list div { padding: 5px 9px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 10px; }
   .who-list div:last-child { border-bottom: 0; }
   .wording .fields { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
-  .rte { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); margin-top: 5px; }
-  .rte .toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); background: var(--wash); border-radius: 10px 10px 0 0; }
-  .rte .toolbar button { font-size: 12.5px; padding: 3px 9px; min-width: 30px; }
-  .rte .toolbar .sep { width: 1px; background: var(--border); margin: 2px 3px; }
-  .rte .area { min-height: 260px; max-height: 52vh; overflow: auto; padding: 12px 16px; outline: none; line-height: 1.55; color: var(--text-primary); }
-  .rte .area:focus { box-shadow: inset 0 0 0 2px rgba(42, 120, 214, .25); }
-  .rte .area:empty::before { content: attr(data-placeholder); color: var(--text-muted); white-space: pre-line; }
-  .rte .area p { margin: 0 0 10px; }
-  .rte .area h2 { font-size: 21px; margin: 16px 0 8px; font-weight: 600; }
-  .rte .area h3 { font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; margin: 14px 0 6px; color: var(--text-secondary); }
-  .rte .area blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--border); font-style: italic; }
-  .rte .area a { color: var(--accent); }
-  .rte .area a.button { display: inline-block; padding: 6px 18px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
-  .rte.locked .area { background: var(--wash); }
   iframe.preview { width: 100%; height: 68vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 </style>
 </head>
@@ -69,6 +55,7 @@
 
 <script type="module">
 import { api, initPage, h, openDialog, field, check, formValues, setMsg, fmtDate } from "/admin/admin.js";
+import { richEditor } from "/admin/richtext.js";
 
 const me = await initPage("communications.html");
 let data;
@@ -176,82 +163,6 @@ const escapeText = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
 function textToContent(text) {
   const linked = (line) => escapeText(line).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, (url) => `<a href="${url}">${url}</a>`);
   return String(text || "").trim().split(/\n{2,}/).filter(Boolean).map((p) => `<p>${p.split("\n").map(linked).join("<br>")}</p>`).join("");
-}
-
-/**
- * Bold, italics, headings, lists, links and buttons. The server keeps only these
- * tags (src/email_html.js), so what's pasted comes in as plain text.
- */
-function richEditor(html, { disabled = false, placeholder = "" } = {}) {
-  const area = h("div", { class: "area", contenteditable: disabled ? "false" : "true", "data-placeholder": placeholder, role: "textbox", "aria-multiline": "true" });
-  area.innerHTML = html || "";
-  let saved = null;
-  const inArea = (node) => node && area.contains(node.nodeType === 1 ? node : node.parentNode);
-  document.addEventListener("selectionchange", () => {
-    const sel = getSelection();
-    if (sel.rangeCount && inArea(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange();
-  });
-  const restore = () => {
-    area.focus();
-    if (saved) {
-      const sel = getSelection();
-      sel.removeAllRanges();
-      sel.addRange(saved);
-    }
-  };
-  const run = (command, value = null) => {
-    restore();
-    document.execCommand("defaultParagraphSeparator", false, "p");
-    document.execCommand(command, false, value);
-  };
-  const askLink = (button) => {
-    restore();
-    const sel = getSelection();
-    const current = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest("a");
-    const href = prompt("Link address: https://… or a fill-in like {rsvp_link}", current?.getAttribute("href") || "https://");
-    if (!href || href === "https://") return;
-    if (!/^(https?:\/\/|mailto:)\S+$|^\{[a-z_]+\}$/i.test(href.trim())) return alert("Links start with https://, http:// or mailto:, or are a fill-in like {rsvp_link}.");
-    // An existing link is changed where it is, keeping all of its words.
-    if (current) {
-      current.setAttribute("href", href.trim());
-      current.classList.toggle("button", button);
-      return;
-    }
-    const label = sel.toString() || (button ? prompt("Button text", "RSVP now") : href.trim());
-    if (!label) return;
-    run("insertHTML", `<a href="${escapeText(href.trim())}"${button ? ' class="button"' : ""}>${escapeText(label)}</a>`);
-  };
-  const tool = (label, title, fn) => h("button", { type: "button", title, onmousedown: (ev) => ev.preventDefault(), onclick: fn }, label);
-  const toolbar = h("div", { class: "toolbar" },
-    tool(h("b", {}, "B"), "Bold", () => run("bold")),
-    tool(h("i", {}, "I"), "Italic", () => run("italic")),
-    tool(h("u", {}, "U"), "Underline", () => run("underline")),
-    h("span", { class: "sep" }),
-    tool("Heading", "Big heading", () => run("formatBlock", "h2")),
-    tool("Label", "Small capitals heading", () => run("formatBlock", "h3")),
-    tool("Text", "Normal paragraph", () => run("formatBlock", "p")),
-    h("span", { class: "sep" }),
-    tool("• List", "Bulleted list", () => run("insertUnorderedList")),
-    tool("1. List", "Numbered list", () => run("insertOrderedList")),
-    tool("Quote", "Quote", () => run("formatBlock", "blockquote")),
-    tool("Divider", "A line across", () => run("insertHorizontalRule")),
-    h("span", { class: "sep" }),
-    tool("Link", "Link the selected words", () => askLink(false)),
-    tool("Button", "A button that links somewhere", () => askLink(true)),
-    tool("Unlink", "Remove the link", () => run("unlink")),
-    tool("Clear", "Clear formatting", () => { run("removeFormat"); run("formatBlock", "p"); }));
-  area.addEventListener("paste", (ev) => {
-    ev.preventDefault();
-    document.execCommand("insertText", false, ev.clipboardData.getData("text/plain"));
-  });
-  // Clicking a button in the editor shouldn't follow it.
-  area.addEventListener("click", (ev) => { if (ev.target.closest("a")) ev.preventDefault(); });
-  const box = h("div", { class: `rte${disabled ? " locked" : ""}` }, disabled ? null : toolbar, area);
-  return {
-    el: box,
-    html: () => area.innerHTML,
-    insert: (text) => run("insertText", text),
-  };
 }
 
 /** The email as a guest would see it, filled in as the kind of guest picked. */

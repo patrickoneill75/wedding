@@ -31,6 +31,7 @@
    only: no budgets, addresses or RSVP details, also checked by a test. The post-wedding
    call page (`/call/`, a signed link from `{call_link}`) gets the names of that one
    household's guests who said no and the registry link, and only tags that household.
+   The registry page and its API show items and totals only, never a giver's name or email.
 
 9. The home page copies the Zola site (`src/site.js`). Zola's class names are generated
    and change on every Zola deploy, so the clean-up never relies on them: it finds the
@@ -89,6 +90,16 @@
 14. **Map links are Google Maps**, always: `https://www.google.com/maps/search/?api=1&query=…`
     (with `&query_place_id=` when the place id is known), never Bing or Apple, even when
     a request pastes another kind of map link. The couple asked for this.
+
+15. **The honeymoon registry** (`src/registry.js`, the page in `src/registry_page.js`, the
+    Registry control panel page) takes gifts through Stripe Checkout with plain `fetch`.
+    The server sets every amount: what the browser sends is only a choice, checked against
+    the item. A gift can't take an item past its total: one on its way through Stripe holds
+    its share until `expires_at`. Only Stripe marks a gift paid (the signed webhook, or a
+    check with Stripe when the guest comes back), and a Checkout Session counts once.
+    Guests see totals, never who gave. Its settings and the gift-alert addresses live in
+    D1 (`_registry`), never in the repo. The fee math (`feeFor`) is mirrored in the page's
+    script and the Registry page: change all three together.
 
 ## Workflow
 

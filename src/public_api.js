@@ -22,6 +22,9 @@
  *   plus-one is only accepted for a guest who was given one, and a rehearsal dinner
  *   answer only from a guest invited to it.
  *
+ * Honeymoon registry: registry/checkout, registry/webhook (Stripe), registry/thanks
+ *   (src/registry.js).
+ *
  * Post-wedding call (public/call, a hidden page opened from {call_link} in an email):
  *   GET  call?t=           the names of the household's guests who said no (everyone in
  *                          it when nobody did), whether each already asked, and the
@@ -57,6 +60,7 @@ import { householdIcs, icsFor, queueAfterRsvp, testHousehold } from "./comms.js"
 import { eventsFor } from "./calendar.js";
 import { siteSlug } from "./site.js";
 import { MENU, SITE } from "./website_content.js";
+import { handleRegistryPublic, registryLive } from "./registry.js";
 
 export { payerFor };
 
@@ -367,9 +371,13 @@ async function calendarDownload(env, request) {
 
 const SAMPLE_CALL_GUESTS = [{ id: 1, name: "Jane Sample", requested: false }, { id: 2, name: "John Sample", requested: false }];
 
-/** The registry link from Settings, else the registry on the Zola site the website copies. */
-function registryUrl(env, s) {
+/**
+ * The registry link from Settings, else our own registry page once guests can see it,
+ * else the registry on the Zola site the website copies.
+ */
+async function registryUrl(env, s) {
   if (s.registry_url) return s.registry_url;
+  if (await registryLive(env)) return `${env.PUBLIC_URL || ""}/registry`;
   const slug = siteSlug(s.zola_url || env.ZOLA_URL);
   return slug ? `https://www.zola.com/wedding/${slug}/registry` : "";
 }
@@ -392,7 +400,7 @@ async function callInfo(env, request) {
   const s = await loadSettings(env);
   const guests = token.test ? SAMPLE_CALL_GUESTS : await callGuests(env, token.h);
   if (!guests.length) throw new Error("This link isn't working. Reply to our email and we'll set up a time.");
-  return json({ couple_names: s.couple_names, registry_url: registryUrl(env, s), contact_email: s.contact_email, guests, sample: Boolean(token.test) });
+  return json({ couple_names: s.couple_names, registry_url: await registryUrl(env, s), contact_email: s.contact_email, guests, sample: Boolean(token.test) });
 }
 
 async function callRequest(env, input) {
@@ -401,13 +409,13 @@ async function callRequest(env, input) {
   const s = await loadSettings(env);
   if (token.test) {
     if (!SAMPLE_CALL_GUESTS.some((g) => picked.has(g.id))) throw new Error("Pick at least one name.");
-    return json({ ok: true, sample: true, registry_url: registryUrl(env, s) });
+    return json({ ok: true, sample: true, registry_url: await registryUrl(env, s) });
   }
   const ids = (await callGuests(env, token.h)).filter((g) => picked.has(g.id)).map((g) => g.id);
   if (!ids.length) throw new Error("Pick at least one name.");
   await run(env, `UPDATE guests SET post_wedding_call = 1, updated_at = datetime('now') WHERE id IN (${ids.join(",")})`);
   await markDirty(env);
-  return json({ ok: true, registry_url: registryUrl(env, s) });
+  return json({ ok: true, registry_url: await registryUrl(env, s) });
 }
 
 /* ------------------------------------------------------------- expense form ---- */
@@ -592,6 +600,12 @@ async function previewer(request, env) {
   return user?.role === "admin";
 }
 
+/** The website's menu for the RSVP page: Things to Do once published, Registry once shown. */
+async function siteMenu(env, s) {
+  const registry = await registryLive(env);
+  return MENU.filter((m) => (!m.guide || s.things_to_do_published) && (!m.registry || registry)).map((m) => ({ href: `/${m.path}`, label: m.label }));
+}
+
 export async function handlePublicApi(route, request, env) {
   const method = request.method.toUpperCase();
   try {
@@ -612,10 +626,11 @@ export async function handlePublicApi(route, request, env) {
         site: {
           header: SITE.header,
           footer: SITE.footer,
-          menu: MENU.filter((m) => !m.guide || s.things_to_do_published).map((m) => ({ href: `/${m.path}`, label: m.label })),
+          menu: await siteMenu(env, s),
         },
       });
     }
+    if (route.startsWith("registry/")) return await handleRegistryPublic(route, request, env, body);
     if (route === "calendar" && method === "GET") return await calendarDownload(env, request);
     if (route === "call" && method === "GET") return await callInfo(env, request);
     if (route === "call" && method === "POST") return await callRequest(env, await body(request));

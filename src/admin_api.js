@@ -31,6 +31,7 @@
  *   *      runofshow/*                 the run of show and guest groups (src/runofshow.js)
  *   *      users/*                     who can sign in, and their pages (src/users.js), admins only
  *   *      comms/*                     guest emails, the calendar invite, the RSVP page (src/comms.js)
+ *   *      registry/*                  the honeymoon registry: items, gifts, its emails (src/registry.js)
  *   GET    site/status                 the Zola copy: address, last check, pages, warnings
  *   POST   site/refresh                fetch the Zola site now ("Refresh from Zola")
  *   GET    drive/status, GET drive/connect, GET drive/folders?parent=,
@@ -78,6 +79,7 @@ import { handleRunOfShow } from "./runofshow.js";
 import { handleUsers } from "./users.js";
 import { handleWebsite } from "./website.js";
 import { handleComms } from "./comms.js";
+import { handleRegistry } from "./registry.js";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -260,6 +262,7 @@ const ROUTE_PAGES = {
   reports: "reports",
   comms: "communications",
   website: "website",
+  registry: "registry",
 };
 
 export async function handleAdminApi(route, request, env) {
@@ -537,6 +540,7 @@ export async function handleAdminApi(route, request, env) {
     if (parts[0] === "users") return await handleUsers(parts, method, request, env, body, user);
     if (parts[0] === "comms") return await handleComms(parts, method, request, env, body, user);
     if (parts[0] === "website") return await handleWebsite(parts, method, request, env, body);
+    if (parts[0] === "registry") return await handleRegistry(parts, method, request, env, body, user);
 
     // ---- settings ----------------------------------------------------------------
     if (route === "settings" && method === "GET") {
