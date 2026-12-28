@@ -86,6 +86,7 @@ const PAGES = [
   ["runofshow.html", "Run of show", "runofshow", true],
   ["communications.html", "Communications", "communications", true],
   ["website.html", "Website", "website", true],
+  ["registry.html", "Registry", "registry", true],
   ["reports.html", "Reports", "reports", false],
   ["settings.html", "Settings", "admin", true],
   // The private finance tool: only for PERSONAL_EMAILS, checked again on the server.

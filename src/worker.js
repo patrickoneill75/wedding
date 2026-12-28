@@ -19,7 +19,8 @@ import { handlePersonalApi, isPersonalPath, savePersonalTokens, servePersonalPag
  * ...) come from D1 (src/site.js), /things-to-do is our guide to Indy (src/guide.js,
  * hidden until Settings publishes it), /_site/fonts/* proxies the theme's fonts, and
  * everything else is a static file from public/ -- the RSVP page at /rsvp/, the expense
- * form at /submit/, the control panel at /admin/.
+ * form at /submit/, the control panel at /admin/. /registry is the honeymoon registry
+ * (src/registry.js), on the coded website's look.
  *
  *   /api/auth/login      start Google sign-in for the control panel
  *   /api/auth/callback   Google's redirect target (sign-in, and connecting Drive or Gmail)
@@ -54,13 +55,15 @@ import { handlePersonalApi, isPersonalPath, savePersonalTokens, servePersonalPag
  *                                   the expense form link uses it, and the bare domain
  *                                   redirects to it.
  *   ANTHROPIC_API_KEY     (secret)  Claude, for the expense form's conversation.
+ *   STRIPE_SECRET_KEY     (secret)  the honeymoon registry's payments (src/registry.js):
+ *   STRIPE_WEBHOOK_SECRET (secret)  sk_test_/sk_live_ key, and the webhook's whsec_ secret.
  *
  * The cron (every five minutes) sends guest emails that are due (src/comms.js), then
  * pushes CSV exports to Google Drive when something changed since the last sync. The Zola copy is refreshed by the GitHub Action, daily.
  */
 
 const SECRETS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ADMIN_EMAILS"];
-const OPTIONAL_SECRETS = ["ZOLA_INGEST_SECRET", "GH_DISPATCH_TOKEN", "ANTHROPIC_API_KEY", "PERSONAL_EMAILS", "GOOGLE_PICKER_API_KEY"];
+const OPTIONAL_SECRETS = ["ZOLA_INGEST_SECRET", "GH_DISPATCH_TOKEN", "ANTHROPIC_API_KEY", "PERSONAL_EMAILS", "GOOGLE_PICKER_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
 
 async function handleSiteApi(route, request, env) {
   const auth = request.headers.get("authorization") || "";
@@ -157,6 +160,14 @@ export default {
       } catch (error) {
         console.error("Serving the coded website failed:", error.message);
       }
+    }
+    // The honeymoon registry is part of the coded website, even while guests still see
+    // the Zola copy (src/registry.js). Hidden, it answers only a signed-in preview, and
+    // anyone else gets what they would without it.
+    if ((method === "GET" || method === "HEAD") && env.DB && /^\/registry\/?$/.test(url.pathname)) {
+      await ensureSchema(env);
+      const page = await serveWebsite(env, request);
+      if (page && page.status !== 404) return page;
     }
     if ((method === "GET" || method === "HEAD") && env.DB && /^\/things-to-do\/?$/.test(url.pathname)) {
       await ensureSchema(env);

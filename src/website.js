@@ -9,7 +9,9 @@
  * same either way.
  *
  * Pages: / (the names, date, place and countdown), /photo (the gallery), /travel (the
- * hotels), /faq, and /things-to-do (our guide, src/guide.js) while Settings publishes it.
+ * hotels), /faq, /things-to-do (our guide, src/guide.js) while Settings publishes it,
+ * and /registry (the honeymoon registry, src/registry.js) once the Registry page shows it.
+ * The registry is served from here even while guests still see the Zola copy.
  *
  * Control panel routes under /api/admin/website/* (the Website page):
  *   GET    website            whether guests see it, and its pages for the preview links
@@ -22,6 +24,8 @@ import { loadSettings } from "./store.js";
 import { countdownEnd, RESERVED, RSVP_COLOR } from "./site.js";
 import { GUIDE_CSS, guideBody } from "./guide.js";
 import { FAQS, GALLERY, MENU, SITE, TRAVEL, VENUE } from "./website_content.js";
+import { registryForPage, registryLive, stripeMode } from "./registry.js";
+import { REGISTRY_CSS, REGISTRY_SCRIPT, registryBody } from "./registry_page.js";
 
 const escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -290,20 +294,25 @@ function guide(s) {
   return `<div class="guide-wrap"><main class="wm-guide">${guideBody({ weddingDate: s.wedding_date })}</main></div>`;
 }
 
-const PAGES = { "": home, photo: gallery, travel, faq, "things-to-do": guide };
+function registry(s, extra) {
+  return registryBody(extra.registry, { preview: extra.registryPreview, mode: extra.stripeMode });
+}
+
+const PAGES = { "": home, photo: gallery, travel, faq, "things-to-do": guide, registry };
 
 /**
  * One page of the coded site (`path` one of PAGES' keys, or null for not found). `base`
  * is "" live or PREVIEW_BASE in the preview.
  */
-export function renderWebPage({ path, s, base = "", preview = false, guideHidden = false }) {
+export function renderWebPage({ path, s, base = "", preview = false, guideHidden = false, registryShown = false, extra = {} }) {
   const found = path !== null && Object.prototype.hasOwnProperty.call(PAGES, path);
-  const menu = MENU.filter((m) => !m.guide || s.things_to_do_published || (guideHidden && path === m.path));
+  const menu = MENU.filter((m) => (!m.guide || s.things_to_do_published || (guideHidden && path === m.path))
+    && (!m.registry || registryShown || (extra.registryPreview && path === m.path)));
   const href = (p) => `${base}/${p}`;
   const links = menu.map((m) => `<a href="${href(m.path)}"${found && m.path === path ? ' aria-current="page"' : ""}>${escapeHtml(m.label)}</a>`).join("");
   const rsvp = s.rsvp_open ? `<a class="rsvp" href="/rsvp/">RSVP</a>` : "";
   const label = found ? MENU.find((m) => m.path === path)?.label : "Not found";
-  const main = found ? PAGES[path](s) : `<div class="faqs"><div class="faq"><h1 style="margin:0;font:400 20px/1.6 var(--display);letter-spacing:4px;text-transform:uppercase">This page isn't here</h1><p><a href="${href("")}">Go to the home page</a></p></div></div>`;
+  const main = found ? PAGES[path](s, extra) : `<div class="faqs"><div class="faq"><h1 style="margin:0;font:400 20px/1.6 var(--display);letter-spacing:4px;text-transform:uppercase">This page isn't here</h1><p><a href="${href("")}">Go to the home page</a></p></div></div>`;
   const accent = /^#[0-9a-f]{6}$/i.test(s.rsvp_button_color) ? s.rsvp_button_color : RSVP_COLOR;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -312,10 +321,10 @@ export function renderWebPage({ path, s, base = "", preview = false, guideHidden
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${FONTS}">
-<style>${CSS}:root{--accent:${accent}}${path === "things-to-do" ? GUIDE_CSS : ""}</style>
+<style>${CSS}:root{--accent:${accent}}${path === "things-to-do" ? GUIDE_CSS : ""}${path === "registry" ? REGISTRY_CSS : ""}</style>
 </head><body class="web">
 <a class="skip" href="#main">Skip to the page</a>
-${preview ? `<div class="preview-note"><b>Preview of the new website.</b> ${s.web_live ? "Guests see it too." : "Guests still see the Zola copy until you switch them in the control panel's Website page."}${guideHidden ? " Things to Do is hidden from guests until Settings publishes it." : ""}</div>` : ""}
+${preview && path !== "registry" ? `<div class="preview-note"><b>Preview of the new website.</b> ${s.web_live ? "Guests see it too." : "Guests still see the Zola copy until you switch them in the control panel's Website page."}${guideHidden ? " Things to Do is hidden from guests until Settings publishes it." : ""}</div>` : ""}
 <header class="top"><p class="names"><a href="${href("")}">${escapeHtml(SITE.header)}</a></p><nav class="menu" aria-label="Site">${links}${rsvp}</nav></header>
 <button type="button" class="burger" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 ${rsvp ? rsvp.replace('class="rsvp"', 'class="rsvp phone-rsvp"') : ""}
@@ -325,7 +334,7 @@ ${rsvp ? rsvp.replace('class="rsvp"', 'class="rsvp phone-rsvp"') : ""}
 <nav aria-label="Site">${links}</nav>${rsvp}</aside>
 <div class="frame"><div class="inner" id="main">${main}</div>
 <footer class="foot"><p>${escapeHtml(SITE.footer)}</p>${s.contact_email ? `<a href="mailto:${escapeHtml(s.contact_email)}">Contact us</a>` : ""}</footer></div>
-<script>${SCRIPT}</script>
+<script>${SCRIPT}</script>${found && path === "registry" ? `<script>${REGISTRY_SCRIPT}</script>` : ""}
 </body></html>`;
 }
 
@@ -354,11 +363,29 @@ export async function serveWebsite(env, request, { preview = false } = {}) {
     if (admin) guideHidden = true;
     else known = false;
   }
-  const html = renderWebPage({ path: known ? path : null, s, base: preview ? PREVIEW_BASE : "", preview: preview || guideHidden, guideHidden });
+  // The registry: its items and totals, fresh on every visit. While it's hidden, only
+  // someone signed in with the Website or Registry page sees it, as a preview.
+  const extra = {};
+  let registryShown;
+  if (known && path === "registry") {
+    const data = await registryForPage(env);
+    registryShown = data.live;
+    if (!data.live) {
+      const user = await currentUser(request, env);
+      if (user && (user.role === "admin" || user.pages.includes("registry") || user.pages.includes("website"))) extra.registryPreview = true;
+      else known = false;
+    }
+    extra.registry = data;
+    extra.stripeMode = stripeMode(env);
+  } else {
+    registryShown = await registryLive(env);
+  }
+  const html = renderWebPage({ path: known ? path : null, s, base: preview ? PREVIEW_BASE : "", preview: preview || guideHidden, guideHidden, registryShown, extra });
+  const fresh = preview || guideHidden || path === "registry";
   const headers = {
     "content-type": "text/html; charset=utf-8",
     "x-robots-tag": "noindex",
-    "cache-control": preview || guideHidden ? "private, no-store" : "public, max-age=60",
+    "cache-control": fresh ? "private, no-store" : "public, max-age=60",
   };
   return new Response(request.method.toUpperCase() === "HEAD" ? null : html, { status: known ? 200 : 404, headers });
 }

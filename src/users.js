@@ -29,6 +29,7 @@ export const PAGE_LABELS = {
   reports: "Reports",
   communications: "Communications (guest emails, calendar invite, RSVP page)",
   website: "Website (its pages and gallery photos)",
+  registry: "Registry (honeymoon items, gifts and their emails)",
 };
 
 function cleanUser(input) {

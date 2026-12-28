@@ -29,6 +29,8 @@ export const MENU = [
   { path: "travel", label: "Travel" },
   { path: "faq", label: "FAQs" },
   { path: "things-to-do", label: "Things to Do", guide: true },
+  // The honeymoon registry (src/registry.js): in the menu once it's shown to guests.
+  { path: "registry", label: "Registry", registry: true },
 ];
 
 export const GALLERY = Array.from({ length: 11 }, (_, i) => ({

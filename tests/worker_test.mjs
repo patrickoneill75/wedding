@@ -21,6 +21,7 @@ import { normalizeName, searchGuests } from "../src/public_api.js";
 import { buildIcs, cleanEvents, zonedTime } from "../src/calendar.js";
 import { fillIn, processComms, SEND_BATCH } from "../src/comms.js";
 import { htmlToText, sanitizeHtml, themeFrom } from "../src/email_html.js";
+import { feeFor, verifyStripeSignature } from "../src/registry.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixtures", "sample_wedding.xlsx");
@@ -3528,6 +3529,280 @@ test("finance page: the Finances link shows only for people on PERSONAL_EMAILS",
   const js = fs.readFileSync(path.join(ROOT, "public/admin/admin.js"), "utf8");
   assert.match(js, /\["personal\/", "Finances", "personal", true\]/);
   assert.match(js, /key === "personal"\) return Boolean\(user\.personal\)/);
+});
+
+
+/* ---------------------------------------------------------------- registry -- */
+
+const WH_SECRET = "whsec_test_secret";
+async function stripeSigned(payload, { secret = WH_SECRET, at = Math.floor(Date.now() / 1000) } = {}) {
+  const raw = JSON.stringify(payload);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${at}.${raw}`))).toString("hex");
+  return { raw, header: `t=${at},v1=${sig}` };
+}
+const postWebhook = (env, signed) => worker.fetch(new Request(`${ORIGIN}/api/public/registry/webhook`, {
+  method: "POST", headers: { "stripe-signature": signed.header, "content-type": "application/json" }, body: signed.raw }), env);
+
+async function registrySetup({ stripe = true } = {}) {
+  const env = makeEnv({ PUBLIC_URL: "https://www.example-wedding.com", ...(stripe ? { STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_WEBHOOK_SECRET: WH_SECRET } : {}) });
+  const api = await adminClient(env);
+  env.DB.db.prepare("INSERT INTO settings (key, value) VALUES ('_gmail', ?)").run(JSON.stringify({
+    refresh_token: "r", access_token: "a", expires_at: Date.now() + 3600000, email: "us@gmail.com",
+  }));
+  await api("/api/admin/settings", { method: "PUT", body: { couple_names: "Kaitlyn & Patrick", wedding_date: "2027-05-15" } });
+  const add = (body) => api("/api/admin/registry/items", { method: "POST", body });
+  assert.equal((await add({ title: "Airfare", kind: "total", goal: 2000, suggested: "50, 100, 250", min_gift: 25, icon: "plane" })).status, 201);
+  await add({ title: "Hotel nights", kind: "unit", unit_price: 300, unit_count: 5, unit_label: "a night", icon: "hotel" });
+  await add({ title: "Date night", kind: "open", suggested: [40, 75], icon: "dinner" });
+  const items = (await api("/api/admin/registry")).data.items;
+  return { env, api, items };
+}
+
+/** Stub Stripe's Checkout Session create and retrieve, and Gmail. */
+let stripeSessionCount = 0;
+async function withStripe(fn, { fail = false, paid = new Set() } = {}) {
+  const sessions = [];
+  const sent = [];
+  const result = await withFetch(async (url, init) => {
+    if (url === "https://api.stripe.com/v1/checkout/sessions" && init.method === "POST") {
+      if (fail) return new Response(JSON.stringify({ error: { message: "Invalid API Key" } }), { status: 401 });
+      const params = new URLSearchParams(init.body);
+      const id = `cs_test_${++stripeSessionCount}abcdefgh`;
+      sessions.push({ id, params, headers: init.headers });
+      return okJson({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
+    }
+    const m = url.match(/^https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\/(cs_[A-Za-z0-9_]+)$/);
+    if (m) {
+      const s = sessions.find((x) => x.id === m[1]);
+      return okJson({ id: m[1], payment_status: paid.has(m[1]) ? "paid" : "unpaid", amount_total: Number(s.params.get("line_items[0][price_data][unit_amount]")), payment_intent: "pi_1" });
+    }
+    if (url.includes("gmail.googleapis.com")) {
+      const raw = JSON.parse(init.body).raw.replace(/-/g, "+").replace(/_/g, "/");
+      sent.push(Buffer.from(raw, "base64").toString("utf8"));
+      return okJson({ id: `m${sent.length}` });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }, fn);
+  return { result, sessions, sent };
+}
+
+test("registry: the card fee covers Stripe's cut, and a webhook signature is checked", async () => {
+  const cfg = { fee_percent: 2.9, fee_fixed_cents: 30 };
+  assert.equal(feeFor(10000, cfg), 330, "$100 -> $3.30");
+  assert.equal(feeFor(5000, cfg), 181, "$50 -> $1.81, rounded up so the fee is always covered");
+  const ok = await stripeSigned({ a: 1 });
+  assert.equal(await verifyStripeSignature(ok.raw, ok.header, WH_SECRET), true);
+  assert.equal(await verifyStripeSignature(ok.raw + " ", ok.header, WH_SECRET), false, "a changed body fails");
+  assert.equal(await verifyStripeSignature(ok.raw, ok.header, "whsec_other"), false);
+  const old = await stripeSigned({ a: 1 }, { at: Math.floor(Date.now() / 1000) - 600 });
+  assert.equal(await verifyStripeSignature(old.raw, old.header, WH_SECRET), false, "a replay older than five minutes fails");
+  assert.equal(await verifyStripeSignature(ok.raw, "", WH_SECRET), false);
+});
+
+test("registry: admins add items, and bad ones are refused with a reason", async () => {
+  const { api, items } = await registrySetup();
+  assert.deepEqual(items.map((i) => [i.title, i.kind, i.goal_cents]), [["Airfare", "total", 200000], ["Hotel nights", "unit", 150000], ["Date night", "open", null]]);
+  assert.deepEqual(items[0].suggested, [5000, 10000, 25000]);
+  assert.equal(items[2].show_progress, 0, "an open item has no progress bar");
+  const bad = async (body, re) => {
+    const r = await api("/api/admin/registry/items", { method: "POST", body });
+    assert.equal(r.status, 400);
+    assert.match(r.data.error, re);
+  };
+  await bad({ title: "", goal: 10 }, /name/);
+  await bad({ title: "X", kind: "total", goal: 100, suggested: "500" }, /more than the item's total/);
+  await bad({ title: "X", kind: "unit", unit_price: 50, unit_count: 0 }, /How many/);
+  await bad({ title: "X", kind: "total", goal: 100, suggested: "abc" }, /isn't an amount/);
+  // Hide from the list, and the order guests see.
+  await api(`/api/admin/registry/items/${items[1].id}`, { method: "PUT", body: { shown: false } });
+  const order = await api("/api/admin/registry/items/order", { method: "POST", body: { ids: [items[2].id, items[0].id, items[1].id] } });
+  assert.deepEqual(order.data.items.map((i) => [i.title, i.shown]), [["Date night", 1], ["Airfare", 1], ["Hotel nights", 0]]);
+});
+
+test("registry: only people with the Registry page reach its API, and the menu link appears once it's shown", async () => {
+  const { env, api } = await registrySetup();
+  await api("/api/admin/users", { method: "POST", body: { email: "jo@example.com", role: "user", pages: ["guests"] } });
+  const jo = await sessionCookie(env, "jo@example.com");
+  assert.equal((await call(env, "/api/admin/registry", { cookie: jo })).status, 403);
+  // Hidden: guests get no page and no menu link; an admin gets a preview.
+  assert.equal((await call(env, "/registry")).data, "asset", "hidden: guests get what they would without it");
+  const preview = await call(env, "/registry", { cookie: await sessionCookie(env) });
+  assert.equal(preview.status, 200);
+  assert.match(preview.data, /Only you can see this page/);
+  assert.match(preview.data, /4242 4242 4242 4242/, "test mode shows the test card to the admin");
+  assert.doesNotMatch((await call(env, "/_new/")).data, /href="\/registry"/);
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  const page = await call(env, "/registry");
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(page.data, /Only you can see this page/);
+  assert.match(page.data, /<a href="\/registry" aria-current="page">Registry<\/a>/);
+  assert.equal(page.headers.get("cache-control"), "private, no-store", "totals are always fresh");
+  assert.match((await call(env, "/api/public/info")).data.site.menu.map((m) => m.href).join(" "), /\/registry/, "the RSVP page's menu has it too");
+});
+
+test("registry: once shown, the Zola copy's Registry link goes to our page, and an item's name can't break the page's script", async () => {
+  const { env, api } = await registrySetup();
+  env.DB.db.prepare("INSERT INTO site_pages (path, title, html, source_url, content_hash, fetched_at, changed_at) VALUES ('/', 'Home', ?, '', '', '', '')")
+    .run('<html><body><a href="https://www.zola.com/wedding/ourslug/registry">Registry</a></body></html>');
+  assert.match((await call(env, "/")).data, /zola\.com\/wedding\/ourslug\/registry/, "hidden: Zola's link stays");
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  const home = (await call(env, "/")).data;
+  assert.match(home, /href="\/registry"/);
+  assert.doesNotMatch(home, /zola\.com\/wedding\/ourslug\/registry/);
+  await api("/api/admin/registry/items", { method: "POST", body: { title: "</script><script>alert(1)</script>", kind: "open" } });
+  const page = (await call(env, "/registry")).data;
+  assert.doesNotMatch(page, /<\/script><script>alert/);
+  assert.match(page, /\\u003c\/script>/, "escaped inside the page's data");
+});
+
+test("registry: a gift goes to Stripe at the server's price, can't pass what's left, and the fee is optional", async () => {
+  const { env, api, items } = await registrySetup();
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  const [air, hotel, open] = items;
+  const give = (body) => call(env, "/api/public/registry/checkout", { method: "POST", body: { name: "Maria Lopez", email: "maria@example.com", ...body } });
+  const { sessions } = await withStripe(async () => {
+    const r = await give({ item_id: air.id, amount: 10000, cover_fee: true, note: "Have fun!" });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.match(r.data.url, /^https:\/\/checkout\.stripe\.com\//);
+    assert.equal((await give({ item_id: air.id, amount: 1000 })).status, 400, "under the smallest gift");
+    const over = await give({ item_id: air.id, amount: 195000 });
+    assert.equal(over.status, 409, "the $100 on its way holds its share");
+    assert.match(over.data.error, /\$1,900 is left/);
+    assert.equal((await give({ item_id: hotel.id, units: 6 })).status, 409, "more nights than there are");
+    assert.equal((await give({ item_id: hotel.id, units: 2, amount: 1 })).status, 200, "units set the price, not the amount sent");
+    assert.equal((await give({ item_id: open.id, amount: 5000, email: "nope" })).status, 400);
+    assert.equal((await give({ item_id: open.id, amount: 5000, name: " " })).status, 400);
+    assert.equal((await give({ item_id: 999, amount: 5000 })).status, 404);
+  });
+  assert.equal(sessions.length, 2);
+  const p = sessions[0].params;
+  assert.equal(p.get("line_items[0][price_data][unit_amount]"), "10330", "$100 + $3.30 fee");
+  assert.equal(p.get("customer_email"), "maria@example.com");
+  assert.equal(p.get("success_url"), "https://www.example-wedding.com/registry?thanks={CHECKOUT_SESSION_ID}");
+  assert.match(sessions[0].headers["idempotency-key"], /^registry-gift-\d+$/);
+  assert.equal(sessions[1].params.get("line_items[0][price_data][unit_amount]"), "60000", "2 nights × $300, no fee");
+  const rows = env.DB.db.prepare("SELECT amount_cents, fee_cents, total_cents, status, session_id, test FROM registry_gifts ORDER BY id").all();
+  assert.deepEqual(rows.map((r) => [r.amount_cents, r.fee_cents, r.total_cents, r.status, r.test]), [[10000, 330, 10330, "pending", 1], [60000, 0, 60000, "pending", 1]]);
+  // Turned off, the fee isn't added even when asked.
+  await api("/api/admin/registry/settings", { method: "PUT", body: { cover_fee: false } });
+  const off = await withStripe(() => give({ item_id: open.id, amount: 5000, cover_fee: true }));
+  assert.equal(off.sessions[0].params.get("line_items[0][price_data][unit_amount]"), "5000");
+});
+
+test("registry: when Stripe refuses, the hold is let go; with no key or while hidden, nobody can give", async () => {
+  const { env, api, items } = await registrySetup();
+  const give = () => call(env, "/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 5000, name: "A", email: "a@example.com" } });
+  assert.equal((await give()).status, 403, "hidden: guests can't give");
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  const { result } = await withStripe(give, { fail: true });
+  assert.equal(result.status, 502);
+  assert.doesNotMatch(result.data.error, /API Key/, "Stripe's reply isn't shown to guests");
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM registry_gifts").get().n, 0);
+  const noKey = await registrySetup({ stripe: false });
+  await noKey.api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  assert.equal((await call(noKey.env, "/api/public/registry/checkout", { method: "POST", body: { item_id: noKey.items[0].id, amount: 5000, name: "A", email: "a@example.com" } })).status, 503);
+  assert.match((await call(noKey.env, "/registry")).data, /Giving online opens soon/);
+});
+
+test("registry: Stripe's webhook marks a gift paid once, emails the couple and the guest, and guests never see who gave", async () => {
+  const { env, api, items } = await registrySetup();
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  await api("/api/admin/registry/emails", { method: "PUT", body: { notify: { to: ["us1@example.com", "us2@example.com"] } } });
+  const { sessions } = await withStripe(() => call(env, "/api/public/registry/checkout", { method: "POST",
+    body: { item_id: items[0].id, amount: 10000, cover_fee: true, name: "Maria Lopez", email: "maria@example.com", note: "Have fun! <3" } }));
+  const id = sessions[0].id;
+  const event = { type: "checkout.session.completed", data: { object: { id, payment_status: "paid", amount_total: 10330, payment_intent: "pi_123" } } };
+  assert.equal((await postWebhook(env, await stripeSigned(event, { secret: "whsec_wrong" }))).status, 400, "a forged event is refused");
+  assert.equal(env.DB.db.prepare("SELECT status FROM registry_gifts").get().status, "pending");
+  const { result, sent } = await withStripe(async () => {
+    const first = await postWebhook(env, await stripeSigned(event));
+    const again = await postWebhook(env, await stripeSigned(event));
+    return [first.status, again.status];
+  });
+  assert.deepEqual(result, [200, 200]);
+  assert.equal(sent.length, 2, "a retried webhook sends nothing twice");
+  const [toUs, toGuest] = sent;
+  assert.match(toUs, /^To: us1@example\.com, us2@example\.com/m);
+  assert.match(toUs, /Subject: New gift: Maria Lopez gave \$100 toward Airfare/);
+  const usBody = decodeParts(toUs).join("\n");
+  assert.match(usBody, /They covered it \(\$3\.30\)/);
+  assert.match(usBody, /Have fun! &lt;3/, "the note is escaped");
+  assert.match(usBody, /\$100 of \$2,000/);
+  assert.match(toGuest, /^To: maria@example\.com/m);
+  assert.match(toGuest, /Subject: Thank you for your gift, Maria/);
+  const guestBody = decodeParts(toGuest).join("\n");
+  assert.match(guestBody, /Total charged/);
+  assert.match(guestBody, /\$103\.30/);
+  assert.match(guestBody, /gave a gift on our registry/);
+  const gift = env.DB.db.prepare("SELECT * FROM registry_gifts").get();
+  assert.deepEqual([gift.status, gift.payment_intent, gift.notify_status, gift.thanks_status], ["paid", "pi_123", "sent", "sent"]);
+  // The page counts it, and never names who gave.
+  const page = await call(env, "/registry");
+  assert.match(page.data, /<b>\$100<\/b> of \$2,000/);
+  assert.doesNotMatch(page.data, /Maria|maria@example|us1@example/);
+  const admin = (await api("/api/admin/registry")).data;
+  assert.equal(admin.gifts.length, 1);
+  assert.equal(admin.items[0].raised_cents, 10000);
+  // Gifts that guests paid toward stay: the item can't be deleted, change kind, or drop below what's raised.
+  assert.equal((await api(`/api/admin/registry/items/${items[0].id}`, { method: "DELETE" })).status, 400);
+  assert.match((await api(`/api/admin/registry/items/${items[0].id}`, { method: "PUT", body: { title: "Airfare", kind: "open" } })).data.error, /kind/);
+  assert.match((await api(`/api/admin/registry/items/${items[0].id}`, { method: "PUT", body: { title: "Airfare", kind: "total", goal: 50 } })).data.error, /can't be less/);
+  // Written thank-yous are ticked off; the CSV can't smuggle a formula.
+  await api(`/api/admin/registry/gifts/${gift.id}`, { method: "PUT", body: { thanked: true } });
+  env.DB.db.prepare("UPDATE registry_gifts SET name = '=HYPERLINK(1)'").run();
+  const csv = await api("/api/admin/registry/gifts.csv");
+  assert.match(csv.data, /'=HYPERLINK\(1\)/);
+  assert.match(csv.data, /,yes,yes$/m, "thank-you written, test gift");
+});
+
+test("registry: coming back from Stripe before the webhook checks with Stripe, and an expired checkout frees its hold", async () => {
+  const { env, api, items } = await registrySetup();
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  const paid = new Set();
+  const { result, sent } = await withStripe(async () => {
+    const r = await call(env, "/api/public/registry/checkout", { method: "POST", body: { item_id: items[0].id, amount: 199000, name: "Big Giver", email: "big@example.com" } });
+    assert.equal(r.status, 200);
+    const id = r.data.url.split("/").pop();
+    const waiting = await call(env, `/api/public/registry/thanks?session=${id}`);
+    assert.equal(waiting.data.status, "processing");
+    paid.add(id);
+    const done = await call(env, `/api/public/registry/thanks?session=${id}`);
+    return [done.data, id];
+  }, { paid });
+  assert.deepEqual([result[0].status, result[0].first_name, result[0].amount], ["paid", "Big", 199000]);
+  assert.equal(result[0].email, undefined, "the thank-you never returns the email");
+  assert.equal(sent.length, 1, "the thank-you email; no alert with no addresses set");
+  assert.equal((await call(env, "/api/public/registry/thanks?session=nope")).status, 404);
+  // $10 left is under the $25 smallest gift: the item reads as fully given.
+  assert.match((await call(env, "/registry")).data, /Fully given/);
+  // A checkout left to expire stops holding its share.
+  const second = await withStripe(() => call(env, "/api/public/registry/checkout", { method: "POST", body: { item_id: items[2].id, amount: 5000, name: "A", email: "a@example.com" } }));
+  const sid = second.sessions[0].id;
+  await postWebhook(env, await stripeSigned({ type: "checkout.session.expired", data: { object: { id: sid } } }));
+  assert.equal(env.DB.db.prepare("SELECT status FROM registry_gifts WHERE session_id = ?").get(sid).status, "expired");
+});
+
+test("registry: the emails are edited, previewed and tested in the control panel, and the addresses stay out of public replies", async () => {
+  const { env, api } = await registrySetup();
+  assert.match((await api("/api/admin/registry/emails", { method: "PUT", body: { notify: { to: ["not an email"] } } })).data.error, /doesn't look like/);
+  const saved = await api("/api/admin/registry/emails", { method: "PUT", body: {
+    notify: { to: ["Us1@Example.com"], subject: "Gift from {guest_name}" },
+    thanks: { subject: "Thanks {first_name}", body: "<p>Hi {first_name}<script>x</script></p>", design: "plain" },
+  } });
+  assert.deepEqual(saved.data.settings.notify.to, ["us1@example.com"]);
+  assert.doesNotMatch(saved.data.settings.thanks.body, /script/, "the message is cleaned");
+  const preview = await api("/api/admin/registry/emails/preview", { method: "POST", body: { which: "thanks", draft: { subject: "Hello {first_name}", body: "<p>Dear {first_name}, thanks for {amount}.</p>", design: "wedding" } } });
+  assert.equal(preview.data.subject, "Hello Maria");
+  assert.match(preview.data.html, /Dear Maria, thanks for \$100\./);
+  assert.match(preview.data.html, /Kaitlyn &amp; Patrick/, "the wedding design's header");
+  const notify = await api("/api/admin/registry/emails/preview", { method: "POST", body: { which: "notify" } });
+  assert.equal(notify.data.subject, "Gift from Maria Sample");
+  const { sent } = await withStripe(() => api("/api/admin/registry/emails/test", { method: "POST", body: { which: "thanks", to: "me@example.com" } }));
+  assert.match(sent[0], /Subject: \[Test\] Thanks Maria/);
+  await api("/api/admin/registry/settings", { method: "PUT", body: { live: true } });
+  for (const r of [await call(env, "/registry"), await call(env, "/api/public/info")]) assert.doesNotMatch(JSON.stringify(r.data), /us1@example/);
+  assert.equal((await api("/api/admin/settings")).data.settings._registry, undefined, "kept out of the settings API too");
 });
 
 /* ------------------------------------------------------------------------- runner -- */

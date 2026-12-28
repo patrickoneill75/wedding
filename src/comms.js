@@ -151,7 +151,7 @@ export const FILL_INS = [
   ["call_link", "A \"click here\" link to their own page for asking for a video call after the wedding"],
 ];
 
-const longDate = (iso) => {
+export const longDate = (iso) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return "";
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 };
@@ -228,7 +228,7 @@ export function testHousehold(kind) {
 }
 
 /** The wedding website's colors and font, for the wedding design. One query. */
-async function emailTheme(env, settings) {
+export async function emailTheme(env, settings) {
   const page = await first(env, "SELECT html FROM site_pages WHERE path = '/'");
   return themeFrom(page?.html, settings.rsvp_button_color || RSVP_COLOR);
 }

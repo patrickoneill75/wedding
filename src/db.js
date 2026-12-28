@@ -463,6 +463,55 @@ const MIGRATIONS = [
        created_at TEXT NOT NULL DEFAULT (datetime('now'))
      )`,
   ],
+  // 23: the honeymoon registry (src/registry.js). Items the couple add on the Registry
+  // page, and the gifts guests pay for through Stripe Checkout. Money is in cents. A gift
+  // is written as pending before the guest goes to Stripe (it holds its share of the
+  // item until expires_at) and only Stripe's webhook, or a check with Stripe, marks it
+  // paid; session_id is Stripe's Checkout Session, unique so a retried webhook can't
+  // count a gift twice.
+  [
+    `CREATE TABLE IF NOT EXISTS registry_items (
+       id INTEGER PRIMARY KEY,
+       title TEXT NOT NULL,
+       description TEXT NOT NULL DEFAULT '',
+       icon TEXT NOT NULL DEFAULT 'gift',
+       kind TEXT NOT NULL DEFAULT 'total',
+       goal_cents INTEGER,
+       unit_cents INTEGER,
+       unit_count INTEGER,
+       unit_label TEXT NOT NULL DEFAULT '',
+       suggested TEXT NOT NULL DEFAULT '[]',
+       min_cents INTEGER NOT NULL DEFAULT 1000,
+       show_progress INTEGER NOT NULL DEFAULT 1,
+       shown INTEGER NOT NULL DEFAULT 1,
+       sort_order INTEGER NOT NULL DEFAULT 0,
+       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+     )`,
+    `CREATE TABLE IF NOT EXISTS registry_gifts (
+       id INTEGER PRIMARY KEY,
+       item_id INTEGER NOT NULL REFERENCES registry_items(id),
+       amount_cents INTEGER NOT NULL,
+       fee_cents INTEGER NOT NULL DEFAULT 0,
+       total_cents INTEGER NOT NULL,
+       units INTEGER,
+       name TEXT NOT NULL,
+       email TEXT NOT NULL,
+       note TEXT NOT NULL DEFAULT '',
+       status TEXT NOT NULL DEFAULT 'pending',
+       session_id TEXT UNIQUE,
+       payment_intent TEXT,
+       test INTEGER NOT NULL DEFAULT 0,
+       expires_at TEXT NOT NULL,
+       paid_at TEXT,
+       notify_status TEXT,
+       thanks_status TEXT,
+       email_error TEXT,
+       thanked INTEGER NOT NULL DEFAULT 0,
+       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+     )`,
+    `CREATE INDEX IF NOT EXISTS registry_gifts_item ON registry_gifts(item_id, status)`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
