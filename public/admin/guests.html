@@ -32,14 +32,14 @@
   #moreBtn.on { border-color: var(--accent); color: var(--accent); }
 </style>
 </head>
-<body>
+<body data-sheets="1">
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
   <div class="row" style="margin-bottom:6px">
     <div><h1>Guests</h1></div>
     <span class="spacer"></span>
     <a class="btn" id="reportBtn" href="/admin/reports.html?r=full-list" hidden>Run a report</a>
-    <button class="primary" id="addBtn">+ Add household</button>
+    <button class="primary" id="addBtn" data-new>+ Add household</button>
   </div>
   <div class="summary" id="summary"></div>
 
@@ -93,6 +93,7 @@
 </div>
 
 <script type="module">
+import { applyLinkParams } from "/admin/admin.js";
 import { api, canSee, initPage, h, openDialog, field, check, formValues, setMsg, fmtDate } from "/admin/admin.js";
 
 const me = await initPage("guests.html");
@@ -457,6 +458,7 @@ async function openHousehold(hh) {
 }
 
 await load();
+applyLinkParams();
 </script>
 </body>
 </html>

@@ -11,7 +11,6 @@
   .tag { font-size: 11px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: 0 5px; white-space: nowrap; }
   .tag.key { color: var(--accent); border-color: var(--accent); }
   .tag.dayof { color: #93370d; border-color: rgba(250, 178, 25, .6); background: rgba(250, 178, 25, .14); }
-  @media (prefers-color-scheme: dark) { .tag.dayof { color: var(--warn); } }
   .contact { font-size: 12.5px; color: var(--text-secondary); }
   .contact a { color: inherit; }
   .summary { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; }
@@ -20,14 +19,14 @@
   h3.part { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 6px 0 8px; }
 </style>
 </head>
-<body>
+<body data-sheets="1">
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
   <div class="row" style="margin-bottom:6px">
     <div><h1>Vendors</h1></div>
     <span class="spacer"></span>
     <a class="btn" id="reportBtn" href="/admin/reports.html?r=key-vendors" hidden>Run a report</a>
-    <button class="primary" id="addBtn">+ Add vendor</button>
+    <button class="primary" id="addBtn" data-new>+ Add vendor</button>
   </div>
   <p class="sub">Everyone you buy from. Contacts are optional; a store needs none. A day-of vendor is a key vendor unless
     you uncheck it. Vendors named on expenses appear here by themselves.</p>
@@ -51,6 +50,7 @@
 </div>
 
 <script type="module">
+import { applyLinkParams } from "/admin/admin.js";
 import { api, canSee, initPage, h, money, fmtDate, statusPill, openDialog, field, check, formValues, setMsg } from "/admin/admin.js";
 
 const me = await initPage("vendors.html");
@@ -200,6 +200,7 @@ function editVendor(detail) {
 await load();
 const wanted = Number(new URLSearchParams(location.search).get("open"));
 if (wanted) openVendor(wanted);
+applyLinkParams();
 </script>
 </body>
 </html>

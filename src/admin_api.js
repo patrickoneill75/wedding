@@ -38,7 +38,7 @@
  *   POST   drive/folder, POST drive/folder/create, POST drive/sync, POST drive/disconnect
  */
 
-import { json, requirePage, startOAuth } from "./auth.js";
+import { json, requireAdmin, requirePage, startOAuth } from "./auth.js";
 import { all, first, run, getSetting, setSetting, markDirty, updateClause } from "./db.js";
 import {
   DEFAULT_SETTINGS,
@@ -267,6 +267,9 @@ const ROUTE_PAGES = {
 
 export async function handleAdminApi(route, request, env) {
   const parts = route.split("/").filter(Boolean);
+  // Search spans pages, so it isn't in ROUTE_PAGES: anyone signed in may use it, and it
+  // only looks in the pages that person has.
+  if (parts[0] === "search" && parts.length === 1) return search(request, env);
   const page = Object.prototype.hasOwnProperty.call(ROUTE_PAGES, parts[0]) ? ROUTE_PAGES[parts[0]] : "admin";
   const [user, denied] = await requirePage(request, env, page);
   if (denied) return denied;
@@ -303,6 +306,7 @@ export async function handleAdminApi(route, request, env) {
           purchases: e.purchases,
         })),
         drive: await driveStatus(env),
+        home: await homeExtras(env, user),
       });
     }
 
@@ -640,4 +644,75 @@ export async function handleAdminApi(route, request, env) {
   } catch (error) {
     return json({ error: error.message || String(error) }, 400);
   }
+}
+
+/**
+ * What Home's "Needs you" and "Coming up" lists need beyond the budget: each part only
+ * for someone who has the page it links to.
+ */
+async function homeExtras(env, user) {
+  const may = (page) => user.role === "admin" || user.pages.includes(page);
+  const out = {};
+  if (may("communications")) {
+    const failed = await first(
+      env,
+      "SELECT COUNT(*) AS n FROM comm_sends WHERE status = 'failed' AND created_at >= datetime('now', '-30 days')"
+    );
+    out.failed_emails = failed?.n || 0;
+    out.scheduled = await all(
+      env,
+      "SELECT id, title, subject, send_at FROM comm_messages WHERE status = 'scheduled' ORDER BY send_at LIMIT 5"
+    );
+  }
+  if (may("registry")) {
+    const g = await first(
+      env,
+      `SELECT COALESCE(SUM(amount_cents), 0) AS raised_cents, COUNT(*) AS gifts,
+              COUNT(CASE WHEN thanked = 0 THEN 1 END) AS to_thank
+         FROM registry_gifts WHERE status = 'paid' AND test = 0`
+    );
+    const error = await getSetting(env, "_registry_stripe_error");
+    const recent = error?.at && Date.now() - Date.parse(error.at) < 7 * 86400000;
+    out.registry = { raised_cents: g?.raised_cents || 0, gifts: g?.gifts || 0, to_thank: g?.to_thank || 0, stripe_error: recent ? error : null };
+  }
+  return out;
+}
+
+/** GET search?q= : a few matches from each page the person has, for the search box. */
+async function search(request, env) {
+  const [viewer, denied] = await requireAdmin(request, env, { anyone: true });
+  if (denied) return denied;
+  const q = String(new URL(request.url).searchParams.get("q") || "").trim().slice(0, 60);
+  if (q.length < 2) return json({ results: [] });
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const may = (page) => viewer.role === "admin" || viewer.pages.includes(page);
+  const results = [];
+  if (may("guests")) {
+    const rows = await all(
+      env,
+      `SELECT DISTINCT h.id, h.display_name FROM households h LEFT JOIN guests g ON g.household_id = h.id
+        WHERE h.display_name LIKE ?1 ESCAPE '\\' OR g.first_name LIKE ?1 ESCAPE '\\' OR g.last_name LIKE ?1 ESCAPE '\\'
+           OR (g.first_name || ' ' || g.last_name) LIKE ?1 ESCAPE '\\'
+        ORDER BY h.display_name COLLATE NOCASE LIMIT 6`,
+      like
+    );
+    for (const r of rows) results.push({ kind: "Guest", label: r.display_name, href: `/admin/guests.html?q=${encodeURIComponent(r.display_name)}` });
+  }
+  if (may("vendors")) {
+    const rows = await all(env, "SELECT name FROM vendors WHERE name LIKE ? ESCAPE '\\' ORDER BY name COLLATE NOCASE LIMIT 5", like);
+    for (const r of rows) results.push({ kind: "Vendor", label: r.name, href: `/admin/vendors.html?q=${encodeURIComponent(r.name)}` });
+  }
+  if (may("expenses")) {
+    const rows = await all(
+      env,
+      "SELECT id, item, category FROM expenses WHERE parent_id IS NULL AND (item LIKE ?1 ESCAPE '\\' OR vendor LIKE ?1 ESCAPE '\\') ORDER BY item COLLATE NOCASE LIMIT 5",
+      like
+    );
+    for (const r of rows) results.push({ kind: "Expense", label: r.item, detail: r.category, href: `/admin/expenses.html#${r.id}` });
+  }
+  if (may("runofshow")) {
+    const rows = await all(env, "SELECT id, title, start_time FROM ros_items WHERE title LIKE ? ESCAPE '\\' ORDER BY day, start_time LIMIT 4", like);
+    for (const r of rows) results.push({ kind: "Run of show", label: r.title, detail: r.start_time, href: "/admin/runofshow.html" });
+  }
+  return json({ results });
 }

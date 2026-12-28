@@ -20,7 +20,7 @@
   .done-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
 </style>
 </head>
-<body>
+<body data-sheets="1">
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
   <div class="row" style="margin-bottom:6px">
@@ -30,7 +30,7 @@
     </div>
     <span class="spacer"></span>
     <button id="formLinkBtn">Copy expense form link</button>
-    <button class="primary" id="addBtn">+ Add expense</button>
+    <button class="primary" id="addBtn" data-new>+ Add expense</button>
   </div>
   <p class="msg" id="topMsg"></p>
 
@@ -54,6 +54,7 @@
 </div>
 
 <script type="module">
+import { applyLinkParams } from "/admin/admin.js";
 import { api, initPage, h, money, fmtDate, today, statusPill, openDialog, field, check, formValues, setMsg } from "/admin/admin.js";
 import { combobox } from "/admin/combobox.js";
 
@@ -517,6 +518,7 @@ function historySection(detail) {
 await load();
 const hashId = Number(location.hash.slice(1));
 if (hashId) openEditor(hashId);
+applyLinkParams();
 </script>
 </body>
 </html>

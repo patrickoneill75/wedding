@@ -24,14 +24,20 @@
   #users .tag { font-size: 11.5px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; margin: 0 4px 4px 0; display: inline-block; }
   #users .tag.admin { color: var(--accent); border-color: var(--accent); }
   .pages { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
-  h3.part { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 14px 0 8px; }
+  h3.part { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 8px; }
+  .looks { display: flex; flex-wrap: wrap; gap: 12px; }
+  .looks label { flex: 1 1 180px; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 2px solid var(--border); border-radius: 14px; cursor: pointer; }
+  .looks label:has(input:checked) { border-color: var(--accent); }
+  .looks .swatch { height: 64px; border-radius: 10px; background: repeating-linear-gradient(135deg, #C9D6EC 0 10px, #F3F5F9 10px 20px); position: relative; }
+  .looks .swatch span { position: absolute; left: 10px; right: 10px; top: 12px; height: 40px; border-radius: 999px; box-shadow: 0 0 0 1px rgba(7, 33, 78, .14), 0 4px 12px rgba(7, 33, 78, .10); }
+  .looks small { font-size: 13px; color: var(--text-secondary); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar" id="topbar"></div>
-  <h1>Settings</h1>
-  <p class="sub">Changes here re-price every expense that depends on them.</p>
+  <h1 id="title">Setup</h1>
+  <p class="sub" id="subtitle">Things you set once.</p>
 
   <form class="card" id="weddingForm">
     <h2>Wedding details</h2>
@@ -103,18 +109,6 @@
     <p class="msg" id="guideMsg"></p>
   </div>
 
-  <div class="card">
-    <h2>Expense form link</h2>
-    <p class="desc">Add expenses, payments and receipts from your phone. It uses the same Google sign-in as the control panel,
-      so only the two of you can use it, and it knows which of you is filling it in.</p>
-    <code class="url" id="formUrl">…</code>
-    <div class="row">
-      <button id="copyLink">Copy</button>
-      <a class="btn" id="openLink" target="_blank" rel="noopener">Open</a>
-    </div>
-    <p class="msg" id="linkMsg"></p>
-  </div>
-
   <div class="card" id="gmail">
     <h2>Gmail for guest emails</h2>
     <p class="desc">The emails you write in Communications go out from this Gmail account, under the name set there. This only
@@ -157,12 +151,44 @@
       </table>
     </div>
   </div>
+  <div class="card" id="appearance">
+    <h2>Appearance</h2>
+    <p class="desc">How see-through the sidebar, toolbar and menus are, on this device.</p>
+    <div class="looks" id="looks"></div>
+  </div>
 </div>
 
 <script type="module">
-import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog } from "/admin/admin.js";
+import { api, initPage, h, field, check, formValues, setMsg, fmtDate, openDialog, APPEARANCES, setAppearance } from "/admin/admin.js";
+
+// This page is four tabs in the control panel: Setup (the default), Money's Budget
+// settings, and Website's Things to Do and Zola copy. ?part= picks one; a link to a card
+// (#drive, #guest-count) opens the part that holds it.
+const PARTS = {
+  setup: { title: "Setup", sub: "Things you set once. Money, guests and the website have their own areas.", cards: ["weddingForm", "gmail", "drive", "importForm", "users", "appearance"] },
+  budget: { title: "Budget settings", sub: "Changes here re-price every expense that depends on them.", cards: ["budgetForm", "guest-count", "calcForm"] },
+  guide: { title: "Things to Do", sub: "Your guide to the city, on the website.", cards: ["guideCard"] },
+  zola: { title: "Zola copy", sub: "The copy of your Zola site that guests see until the coded website is live.", cards: ["siteForm"] },
+};
+const hashPart = Object.keys(PARTS).find((k) => PARTS[k].cards.includes(location.hash.slice(1)));
+const askedPart = new URLSearchParams(location.search).get("part");
+const part = PARTS[askedPart] ? askedPart : hashPart || "setup";
+if (part !== "setup" && askedPart !== part) history.replaceState(null, "", `?part=${part}${location.hash}`);
+for (const [key, p] of Object.entries(PARTS)) for (const id of p.cards) document.getElementById(id).hidden = key !== part;
+document.getElementById("title").textContent = PARTS[part].title;
+document.getElementById("subtitle").textContent = PARTS[part].sub;
+document.title = `${PARTS[part].title} — Wedding planner`;
 
 const me = await initPage("settings.html");
+
+const look = localStorage.getItem("glass") || "glass";
+document.getElementById("looks").replaceChildren(...APPEARANCES.map(([value, label, note]) => {
+  const radio = h("input", { type: "radio", name: "look", value, checked: value === look });
+  radio.addEventListener("change", () => setAppearance(value));
+  const alpha = { glass: ".55", tinted: ".94", solid: "1" }[value];
+  return h("label", {}, h("span", { class: "swatch" }, h("span", { style: `background:rgba(255,255,255,${alpha})` })),
+    h("span", { class: "row", style: "gap:8px" }, radio, h("b", {}, label)), h("small", {}, note));
+}));
 let state = await api("/api/admin/settings");
 
 const DRINK_LABELS = {
@@ -313,17 +339,6 @@ document.getElementById("calcForm").addEventListener("submit", (ev) => {
 });
 
 /* ------------------------------------------------------------ form link -- */
-async function showLink() {
-  const { url } = await api("/api/admin/form-link");
-  document.getElementById("formUrl").textContent = url;
-  document.getElementById("openLink").href = url;
-}
-document.getElementById("copyLink").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(document.getElementById("formUrl").textContent).catch(() => {});
-  setMsg(document.getElementById("linkMsg"), "Copied.", "ok");
-});
-
-/* ---------------------------------------------------------------- Drive -- */
 const driveMsg = document.getElementById("driveMsg");
 async function renderDrive() {
   const s = await api("/api/admin/drive/status");
@@ -513,7 +528,6 @@ fill();
 // The cards above fill in after the page loads, so a link to a card (the dashboard's
 // "Change in Settings") lands on it again once they have.
 if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-showLink();
 renderDrive();
 renderSite();
 
