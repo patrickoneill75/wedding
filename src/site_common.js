@@ -13,7 +13,7 @@ export const WEB_THEME = { background: "#F5EFE8", text: "#5E423C", font: "Newsre
 
 // Our own paths: every top-level entry in public/ plus the Worker's. The website never
 // answers for one of these (a test checks public/ against this list).
-export const RESERVED = new Set(["admin", "api", "rsvp", "submit", "dayof", "call", "things-to-do", "_site", "_headers", "favicon.svg"]);
+export const RESERVED = new Set(["admin", "api", "rsvp", "submit", "dayof", "call", "things-to-do", "_site", "_photos", "_headers", "favicon.svg"]);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 

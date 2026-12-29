@@ -58,7 +58,8 @@ import { uploadReceipt } from "./google.js";
 import { intakeTurn, payerFor } from "./intake.js";
 import { householdIcs, icsFor, queueAfterRsvp, testHousehold } from "./comms.js";
 import { eventsFor } from "./calendar.js";
-import { MENU, SITE } from "./website_content.js";
+import { oneLine, siteContent } from "./site_content.js";
+import { MENU } from "./website_content.js";
 import { handleRegistryPublic, registryLive } from "./registry.js";
 
 export { payerFor };
@@ -609,6 +610,7 @@ export async function handlePublicApi(route, request, env) {
   try {
     if (route === "info" && method === "GET") {
       const s = await loadSettings(env);
+      const { home } = await siteContent(env);
       return json({
         couple_names: s.couple_names,
         wedding_date: s.wedding_date,
@@ -622,8 +624,8 @@ export async function handlePublicApi(route, request, env) {
         contact_email: s.contact_email,
         // The website's header and menu, so the RSVP page wears the site's look.
         site: {
-          header: SITE.header,
-          footer: SITE.footer,
+          header: oneLine(home.names),
+          footer: home.footer,
           menu: await siteMenu(env, s),
         },
       });

@@ -80,14 +80,20 @@ textarea.in{min-height:96px;padding:14px 18px;resize:vertical}
 .lead{margin-top:16px;font-size:19px;max-width:640px}
 .sub{font:400 29px/1.2 var(--display);letter-spacing:-.01em}
 .hero{height:clamp(420px,calc(100vh - 290px),820px);overflow:hidden}
-.hero img{width:100%;height:100%;object-position:50% 15%}
+.hero .ph{height:100%}
+/* A photo filling its frame with its center point (--x, --y: 0 to 1) as near the middle as its
+   edges allow, whatever the frame's shape. --r is the photo's own width over height. */
+.ph{display:block;width:100%;overflow:hidden}
+.ph>img{width:100%;height:100%;object-position:calc(var(--x)*100%) calc(var(--y)*100%)}
+@supports (width:1cqw){.ph{container-type:size}
+.ph>img{--pw:max(100cqw,100cqh*var(--r));--phh:max(100cqh,100cqw/var(--r));object-position:clamp(100cqw - var(--pw),50cqw - var(--x)*var(--pw),0px) clamp(100cqh - var(--phh),50cqh - var(--y)*var(--phh),0px)}}
 .names{padding-top:40px;padding-bottom:40px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px 48px;align-items:end}
 .names h1{font:400 96px/.95 var(--display);letter-spacing:-.035em}
 .names .when{font-size:20px;line-height:1.55;font-weight:500}
 .gal{margin-top:32px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(150px,20vw,300px);grid-auto-flow:dense;gap:14px}
-.gal .g4{grid-column:span 2;grid-row:span 2}.gal .gw{grid-column:span 2}
+.gal .g4{grid-column:span 2;grid-row:span 2}.gal .gw{grid-column:span 2}.gal .g1{grid-column:1/-1}
 .gal button{display:block;width:100%;height:100%;padding:0;border:0;border-radius:22px;overflow:hidden;background:var(--wash);cursor:zoom-in}
-.gal img{width:100%;height:100%}
+.gal .ph{height:100%}
 .lightbox{border:0;padding:0;background:transparent;width:100%;height:100%;max-width:none;max-height:none}
 .lightbox::backdrop{background:rgb(46 33 30 / .9)}
 .lightbox .box{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
@@ -105,7 +111,7 @@ textarea.in{min-height:96px;padding:14px 18px;resize:vertical}
 .hotel>div{flex:1 1 260px}.hotel h3{font-size:18px;font-weight:600;line-height:1.4}
 .hotel .tl{font-weight:600}.hotel>.tl{display:inline-flex;align-items:center;min-height:44px}
 .faqs{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px 64px;align-items:start}
-.faqs>img{width:100%;height:auto;aspect-ratio:4/5;border-radius:28px;object-position:46% 70%}
+.fpic .ph{aspect-ratio:4/5;border-radius:28px}
 .faq{padding:26px 0;border-bottom:1px solid var(--ribbon)}.faq h2{font:400 29px/1.25 var(--display);letter-spacing:-.01em}.faq p{margin-top:8px;font-size:18px}
 .foot{width:100%;max-width:1440px;margin:0 auto;padding:26px clamp(20px,5vw,72px) 34px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 24px;font-size:16px}
 .foot a{display:inline-flex;align-items:center;min-height:44px}

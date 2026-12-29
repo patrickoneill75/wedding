@@ -512,6 +512,32 @@ const MIGRATIONS = [
      )`,
     `CREATE INDEX IF NOT EXISTS registry_gifts_item ON registry_gifts(item_id, status)`,
   ],
+  // 24: the website's words and photos, edited under Pages (src/site_content.js). A page
+  // has a row once it's been changed: what guests see (data, NULL for the usual words) and
+  // the changes not published yet (draft), as JSON. A photo's web copies are base64 text,
+  // a row each, because a D1 row stops at 2 MB; the original goes to Google Drive.
+  [
+    `CREATE TABLE IF NOT EXISTS site_content (
+       page TEXT PRIMARY KEY,
+       data TEXT,
+       draft TEXT,
+       rev INTEGER NOT NULL DEFAULT 1,
+       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+     )`,
+    `CREATE TABLE IF NOT EXISTS site_photos (
+       id TEXT PRIMARY KEY,
+       width INTEGER NOT NULL,
+       height INTEGER NOT NULL,
+       drive_file_id TEXT,
+       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+     )`,
+    `CREATE TABLE IF NOT EXISTS site_photo_data (
+       photo_id TEXT NOT NULL,
+       size TEXT NOT NULL,
+       data TEXT NOT NULL,
+       PRIMARY KEY (photo_id, size)
+     )`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -28,7 +28,7 @@ export const PAGE_LABELS = {
   runofshow: "Run of show (and the day-of view)",
   reports: "Reports",
   communications: "Communications (guest emails, calendar invite, RSVP page)",
-  website: "Website (its pages and gallery photos)",
+  website: "Pages (the website's words and photos)",
   registry: "Registry (honeymoon items, gifts and their emails)",
 };
 

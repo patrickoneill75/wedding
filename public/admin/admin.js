@@ -74,11 +74,13 @@ export function setMsg(node, text, kind = "") {
   node.className = `msg ${kind}`;
 }
 
-// The control panel's map: six areas in the sidebar, each with tabs, plus Settings and
-// Playground at the bottom. A tab is [href, label, page key]; "admin" is for admins only,
+// The control panel's map: five areas in the sidebar, each with tabs, plus Settings and
+// Playground at the bottom. `under` lists pages reached from an area's first page instead of
+// from tabs: they get a link back to it. A tab is [href, label, page key]; "admin" is for admins only,
 // the rest can be given to a user in Settings > People (PAGES in src/auth.js). An area shows
 // only the tabs its viewer has, and disappears when they have none.
 const ICONS = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   guests: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
   gift: '<rect x="3" y="8" width="18" height="5" rx="1.5"/><path d="M5 13v7.5h14V13M12 8v12.5M12 8c-1.5-3.5-5.5-4.5-6-2s3 2 6 2zM12 8c1.5-3.5 5.5-4.5 6-2s-3 2-6 2z"/>',
@@ -106,11 +108,10 @@ export const AREAS = [
     ["runofshow.html", "Run of show", "runofshow"],
     ["seating.html", "Seating", "seating"],
   ] },
-  { id: "website", label: "Website", tabs: [
-    ["website.html", "Pages", "website"],
+  { id: "website", label: "Pages", tabs: [["pages/", "Pages", "website"]], under: [
     ["settings.html?part=guide", "Things to Do", "admin"],
+    ["registry.html", "Registry", "registry"],
   ] },
-  { id: "registry", icon: "gift", label: "Registry", tabs: [["registry.html", "Registry", "registry"]] },
 ];
 const BOTTOM = [
   { id: "setup", label: "Settings", tabs: [["settings.html", "Settings", "admin"]] },
@@ -141,7 +142,7 @@ function findTab(active) {
   const params = new URLSearchParams(location.search);
   let best = null;
   for (const area of [...AREAS, ...BOTTOM]) {
-    for (const tab of area.tabs) {
+    for (const tab of [...area.tabs, ...(area.under || [])]) {
       const [file, query = ""] = tab[0].split("?");
       if (file !== active) continue;
       const need = [...new URLSearchParams(query)];
@@ -169,8 +170,9 @@ applyAppearance();
 /**
  * Draw the sidebar, the area toolbar and the phone tab bar, and confirm the session.
  * Resolves to the signed-in user. Someone without this page goes to the first they have.
+ * `tools` (the page editor's buttons) take the place of search and New in the toolbar.
  */
-export async function initPage(active) {
+export async function initPage(active, { tools = null } = {}) {
   // Any action that fails without its own message says so, rather than look stuck.
   addEventListener("unhandledrejection", (ev) => {
     if (ev.reason?.message && ev.reason.message !== "Not signed in.") alert(ev.reason.message);
@@ -179,7 +181,9 @@ export async function initPage(active) {
   const me = await api("/api/auth/me");
   const user = me.user;
   const visible = (area) => area.tabs.filter(([, , key]) => canSee(user, key));
-  const first = [...AREAS, ...BOTTOM].map(visible).flat().concat(LOOSE.filter(([, , key]) => canSee(user, key)))[0];
+  // Someone with Registry but not Pages still finds it: the sidebar links straight to it.
+  const open = (area) => { const tabs = visible(area); return tabs.length ? tabs : (area.under || []).filter(([, , key]) => canSee(user, key)).slice(0, 1); };
+  const first = [...AREAS, ...BOTTOM].map(open).flat().concat(LOOSE.filter(([, , key]) => canSee(user, key)))[0];
   const here = findTab(active);
   const loose = LOOSE.find(([file]) => file === active);
   const key = here ? here.tab[2] : loose?.[2];
@@ -193,9 +197,10 @@ export async function initPage(active) {
   }
 
   const areaLink = (area, cls = "") => {
-    const tabs = visible(area);
+    const tabs = open(area);
     if (!tabs.length) return null;
-    return h("a", { href: `/admin/${tabs[0][0]}`, class: cls, "aria-current": here?.area === area ? "page" : null }, icon(area.icon || area.id), area.label);
+    const direct = area.under?.includes(tabs[0]);
+    return h("a", { href: `/admin/${tabs[0][0]}`, class: cls, "aria-current": here?.area === area ? "page" : null }, icon(direct ? "gift" : area.icon || area.id), direct ? tabs[0][1] : area.label);
   };
   document.body.classList.add("shell");
   document.body.prepend(h("nav", { class: "sidebar glass thick", "aria-label": "Control panel" },
@@ -210,14 +215,14 @@ export async function initPage(active) {
 
   // The toolbar: this area's tabs, then search, Reports and New.
   const tabs = here ? visible(here.area) : [];
+  const back = here && tabs.length && (tools || !tabs.includes(here.tab)) ? tabs[0] : null;
   bar.className = "toolbar";
   bar.replaceChildren(...[
-    tabs.length > 1 ? h("div", { class: "pillgroup glass tabs-area", role: "tablist" },
+    back ? h("a", { class: "btn back", href: `/admin/${back[0]}` }, icon("back", 18), back[1]) : tabs.length > 1 ? h("div", { class: "pillgroup glass tabs-area", role: "tablist" },
       tabs.map((t) => h("a", { href: `/admin/${t[0]}`, role: "tab", "aria-selected": t === here.tab ? "true" : "false" }, t[1]))) : null,
-    h("span", { class: "grow" }),
-    searchBox(),
+    ...(tools || [h("span", { class: "grow" }), searchBox()]),
     here?.area.reports && canSee(user, "reports") ? h("div", { class: "pillgroup glass" }, h("a", { href: "/admin/reports.html" }, "Reports")) : null,
-    newMenu(user),
+    tools ? null : newMenu(user),
     phoneMenu(user, BOTTOM.filter((a) => visible(a).length)),
   ].filter(Boolean));
   addEventListener("keydown", (ev) => {

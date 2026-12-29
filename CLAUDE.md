@@ -18,7 +18,8 @@
 5. Look up keys from request bodies with own-property checks or `Object.create(null)`.
    A plain `{}` inherits `constructor`, `toString` and friends.
 6. Drive uploads **upsert by name** (find, then update), so syncs update files instead of
-   piling up copies. Receipts are the exception: they get unique, timestamped names.
+   piling up copies. Receipts are the exception: they get unique, timestamped names. Website photos
+   start with the photo's own id, so an upload never replaces another photo.
 7. The budget math lives in `src/calc.js` and is mirrored for live previews in
    `public/admin/expenses.html` and `public/admin/settings.html`. Change both together.
 8. Guests never see budget data. `GET /api/public/info`, the RSVP name search and the
@@ -34,8 +35,8 @@
    The registry page and its API show items and totals only, never a giver's name or email.
 
 9. **The control panel shell** (`public/admin/admin.js`): a sidebar of areas (`AREAS`:
-   Home, Guests, Expenses, The Day Of, Website, Registry; then Settings and Playground), each area's pages as
-   tabs in the toolbar, and a bottom tab bar on phones. An area shows only the tabs a
+   Home, Guests, Expenses, The Day Of, Pages; then Settings and Playground), each area's pages as
+   tabs in the toolbar (Things to Do and Registry are `under` Pages: no tabs, a link back), and a bottom tab bar on phones. An area shows only the tabs a
    person's pages allow. Light only: the couple asked for no dark mode. Glass (blur) is
    only on the sidebar, toolbar, menus and tab bar; content stays opaque, and the
    Appearance setting (Glass, Tinted, Solid) plus reduced-transparency fall back to
@@ -66,9 +67,15 @@
 
 12. **The website** (`src/website.js`) is the public site at `/`; nothing about it comes
     from Zola any more (the copy, its daily GitHub job and the font proxy are gone, and a
-    test checks that serving the site fetches nothing and names no Zola). Its words are
-    in `src/website_content.js` and its photos in `public/_site/gallery/`: the couple
-    asked for it all in code, no editor, and these are on their public site anyway.
+    test checks that serving the site fetches nothing and names no Zola). The couple
+    edit its words and photos under Pages (`src/site_content.js`, `page-editor.html`), never
+    its layout. `src/website_content.js` is only what a page starts with. `site_content` holds
+    what's published and a draft per page: guests never see a draft, and a stale `rev` is
+    refused. The editor shows the page `src/website.js` draws, marked with `data-ed` paths,
+    so new text there needs its mark, its field in `cleanPage` and its default. Photos are
+    resized in the browser: web copies in D1 (base64, under 2 MB a row), the original in
+    Drive. Every photo has a center point; `.ph` in `site.css` does the crop, copied in the
+    editor's previews. `tileSizes` (gallery) is mirrored in the editor: change both together.
     Guest data still never goes there. The date, venue and address come from Settings through
     `weddingFacts` (`src/site_common.js`), which falls back to `WEDDING` in the code.
     The look is `public/_site/site.css`, shared with the RSVP and call pages: Newsreader

@@ -3,8 +3,8 @@
 A Cloudflare Worker with two sides:
 
 - **Public**:
-  - The wedding website (`/`, `/photo`, `/travel`, `/faq`), coded in `src/website.js`
-    with its words in `src/website_content.js`: a glass bar across the top (drop-downs on
+  - The wedding website (`/`, `/photo`, `/travel`, `/faq`), drawn by `src/website.js`
+    with words and photos the couple edit under Pages: a glass bar across the top (drop-downs on
     a computer, a menu button on a phone), the gallery, hotels and FAQs, and a footer with
     a Contact us link. The date, venue, address and contact email come from Settings. One
     light look, with no dark mode. It needs nothing from any other site but its fonts.
@@ -61,11 +61,15 @@ A Cloudflare Worker with two sides:
   - **Things to Do** (`/things-to-do`): our guide to Indy on the public website, a list
     beside our own map of the city, with a pin for every place and directions in Google
     Maps. The map is a drawing we serve ourselves, so it costs nothing. Hide a place that
-    closed, or check its pin, under Website, Things to Do. It stays hidden (guests get a 404)
+    closed, or check its pin, under Pages, Things to Do. It stays hidden (guests get a 404)
     until Settings publishes it; until then admins see a preview. Publishing adds it to
     the site's menu.
-  - **Website**: the list of the website's pages and RSVP, each a link to the live page
-    and whether guests can see it. Its words are in `src/website_content.js`: ask Claude to change them.
+  - **Pages** (`/admin/pages/`): every page of the website, and whether guests can see it.
+    Home, Gallery, Travel and FAQs open an editor (`/admin/pages/home` and so on) that shows
+    the real page: click words to change them, click a photo to replace it or set the center
+    point it's cropped around, and add, remove or drag the gallery's photos. Changes stay a
+    draft until Publish. Full-size photos are kept in Google Drive (Website photos); the site
+    serves smaller copies from D1. Things to Do, Registry and RSVP open their own pages.
   - **Finances** (`/admin/personal/`): a private lifetime money model for the two of you,
     only for the emails in `PERSONAL_EMAILS`. It covers income, taxes, budget, accounts,
     loans, the house, cars, kids and retirement, month by month to 95, with scenarios, what-if
@@ -128,7 +132,9 @@ src/guide.js       the Things to Do page (/things-to-do) and its copy
 src/guide_spots.js where each place sits on the Things to Do map (from OpenStreetMap)
 public/_site/      the website's look (site.css), scripts, map drawing and photos
 scripts/build_map.mjs  redraws the map from OpenStreetMap downloads
-src/website.js     the wedding website (words: src/website_content.js)
+src/website.js     the wedding website's pages, for guests and for the editor
+src/site_content.js  its words and photos: drafts, publishing, uploads (starting words: src/website_content.js)
+public/admin/page-editor.html  the page editor
 src/personal.js    the finance tool's server side: the PERSONAL_EMAILS gate and its Drive file
 public/admin/personal/engine.js  the finance model's math (tests: tests/finance_test.mjs)
 src/importer.js    one-time import of Wedding_Data.xlsx
@@ -148,24 +154,20 @@ The design before the glass redesign (Cormorant Garamond, three lines down each 
 sliding phone menu) is commit `5f4df0b`. If Patrick or Kaitlyn asks for it back:
 
 1. Start a branch from the latest `main`. Run `git log --oneline 5f4df0b..origin/main` and
-   note anything later than the redesign, so it isn't lost.
-2. If nothing later touched these files, put them back as they were:
-
-   ```bash
-   git checkout 5f4df0b -- src/website.js src/website_content.js src/site_common.js src/guide.js src/registry_page.js src/email_html.js src/calc.js src/admin_api.js public/rsvp/index.html public/call/index.html public/admin/website.html public/admin/settings.html public/admin/registry.html tests/worker_test.mjs
-   ```
-
-   ```bash
-   git rm src/guide_spots.js scripts/build_map.mjs public/_site/site.css public/_site/site.js public/_site/guide.css public/_site/guide.js public/_site/map.json
-   ```
-
-   If something later did touch them, restore the same way and then put those later
-   changes back by hand. Never restore the whole repo to `5f4df0b`.
-3. For the old look only, leave `src/calc.js`, `src/admin_api.js` and the three
-   `public/admin/` files alone, and keep `weddingFacts` and `lineWithout`: they are what
-   make the date and venue in Settings, the page list and hiding a place work.
-4. No data needs changing. The redesign added two settings (`venue_address`,
-   `guide_hidden`) and no tables. The old code ignores both. Registry items kept their icons.
-5. Put CLAUDE.md decisions 9 and 12 and this file's description of the site back to match.
-6. Run `npm test`, look at every page at 1440 px and 390 px wide, and open a pull request.
+   note what came later. The page editor did, and the pages now draw what the couple typed
+   and uploaded, so **don't check the old files out over the new ones**: that would lose
+   their edits. Never restore the whole repo to `5f4df0b`.
+2. Read the old look with `git show 5f4df0b:<file>`: `src/website.js`, `src/guide.js`,
+   `src/registry_page.js`, `src/site_common.js`, `src/email_html.js`, `public/rsvp/index.html`
+   and `public/call/index.html`.
+3. Bring its markup and styles into the current files. In `src/website.js`, keep the page
+   functions reading `c` (siteContent) and keep `at(...)`, `data-from`, `data-item` and
+   `data-photo` on the same parts, `framed()` around photos, and `.ttl`, `.gal`, `.hotel`,
+   `.hotels`, `.faq` and `.foot`: the editor finds the page's parts by them. Keep
+   `weddingFacts` and `lineWithout` too.
+4. Remove what the old look doesn't use: the glass bar, the map
+   (`src/guide_spots.js`, `scripts/build_map.mjs`, `public/_site/map.json`), if they want the
+   map gone too. No data needs changing.
+5. Put CLAUDE.md decision 12 and this file's description of the site back to match.
+6. Run `npm test`, look at every page and its editor at 1440 px and 390 px wide, and open a pull request.
    Merging it to `main` puts the old design live.

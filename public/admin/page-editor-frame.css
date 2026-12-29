@@ -1,0 +1,41 @@
+/* The page editor's marks on the website's own page, inside its frame (page-editor.html). */
+.abar, .foot a, .skip { pointer-events: none; }
+.abar { position: absolute; }
+a { cursor: default; }
+[data-ed] { border-radius: 6px; outline: 1.5px dashed rgba(50, 94, 174, .55); outline-offset: 5px; cursor: text; min-width: 24px; min-height: 1.1em; }
+[data-ed][data-lines] { white-space: pre-line; }
+[data-ed]:hover { outline-color: #325EAE; background: rgba(50, 94, 174, .07); }
+[data-ed]:focus { outline: 2.5px solid #325EAE; background: #fff; color: #4A3631; }
+[data-ed].blank::before { content: attr(data-hint); color: #6B4C45; }
+[data-ed].blank:focus::before { content: ""; }
+.ttl[data-ed], .sub[data-ed], .hotel [data-ed] { width: fit-content; max-width: 100%; }
+.hotel [data-ed] { display: block; }
+.hotel h3[data-ed] { margin-bottom: 11px; }
+.hotel address [data-ed] { margin-bottom: 11px; }
+.faq p[data-ed] { margin-top: 14px; }
+.venue-panel [data-ed] { display: inline-block; outline-color: #F5EFE8; outline-offset: 3px; }
+.venue-panel [data-ed]:hover { background: rgba(255, 255, 255, .14); }
+
+.e-tool, .e-from, .e-tools button, .e-add { font: 600 13px/1.2 Aptos, "Segoe UI", Arial, sans-serif; border-radius: 999px; cursor: pointer; }
+.e-from { display: inline-flex; align-items: center; min-height: 30px; margin-top: 10px; padding: 0 12px; border: 0; background: #E1E2E9; color: #3D4958; }
+.e-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.e-tools button, .e-add { min-height: 34px; padding: 0 14px; border: 1px solid #C3CFE4; background: #fff; color: #264A8C; }
+.e-tools button:hover, .e-add:hover { background: #EAF0FA; }
+.e-tools button:disabled { color: #6B7584; border-color: #E1E2E9; opacity: .6; cursor: default; }
+.e-add { margin-top: 18px; min-height: 40px; font-size: 14px; }
+.e-add + .sub { margin-top: 36px; }
+.e-link { display: block; width: 100%; min-height: 42px; margin-top: 10px; padding: 0 12px; border: 1px solid #C3CFE4; border-radius: 10px; background: #fff; color: #16202B; font: 15px Aptos, "Segoe UI", Arial, sans-serif; }
+.hotels:empty { padding: 24px 28px; }
+.hotels:empty::before { content: "No places in this list. Guests won't see it."; }
+:focus-visible { outline: 3px solid #264A8C; outline-offset: 2px; }
+
+[data-photo] { position: relative; cursor: pointer; }
+.fpic { border-radius: 28px; overflow: hidden; }
+.e-photo { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.e-photo span { position: absolute; left: 14px; bottom: 14px; display: inline-flex; align-items: center; min-height: 34px; padding: 0 15px; border-radius: 999px; background: #fff; color: #07214E; font: 600 13.5px Aptos, "Segoe UI", Arial, sans-serif; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); }
+.e-photo:hover, .e-photo.on, .e-photo:focus-visible { outline: 0; box-shadow: inset 0 0 0 4px #325EAE; }
+.gal li { position: relative; cursor: grab; border-radius: 22px; overflow: hidden; }
+.gal li.e-drag { opacity: .35; }
+.gal li .e-photo { cursor: inherit; }
+.gal li .ph { border-radius: 22px; }
+.gal .e-photo span { left: 12px; top: 12px; bottom: auto; min-width: 30px; min-height: 30px; padding: 0 8px; justify-content: center; }
